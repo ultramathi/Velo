@@ -1,0 +1,5 @@
+app "Bad Syntax" {
+    id: "com.velo.bad"
+}
+fn broken( {
+}

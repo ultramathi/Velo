@@ -1,0 +1,14 @@
+app "Evil $(touch /tmp/vl_pwned) & <manifest/>" {
+    id: "com.velo.sec;touch /tmp/vl_pwned",
+    version: "1.0.0",
+    width: 640,
+    height: 480,
+    target_fps: 60,
+    dark: true,
+}
+
+ui {
+    column(padding: 16) {
+        text("Should be rejected on native bundle ID check", size: 16)
+    }
+}

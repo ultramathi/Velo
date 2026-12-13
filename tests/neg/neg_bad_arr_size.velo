@@ -1,0 +1,3 @@
+app "Neg" { id: "com.velo.neg", width: 320, height: 240, target_fps: 60 }
+state { items: [int; 0] }
+on init { }

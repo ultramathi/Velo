@@ -1,0 +1,4 @@
+app "Bad Type" {
+    id: "com.velo.bad",
+}
+state x: int = "not_an_int"

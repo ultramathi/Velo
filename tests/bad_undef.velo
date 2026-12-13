@@ -1,0 +1,6 @@
+app "Bad Undef" {
+    id: "com.velo.bad",
+}
+fn test() {
+    let a = missing_symbol + 1
+}

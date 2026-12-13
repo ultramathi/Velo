@@ -1,0 +1,55 @@
+name: LogCutVelo
+options:
+  bundleIdPrefix: com.gameme.logcutter
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  LogCutVelo:
+    type: application
+    platform: iOS
+    sources:
+      - path: ../runtime/velo_metal.m
+      - path: ../runtime/cJSON.c
+      - path: ../gen
+      - path: ../runtime
+        excludes:
+          - velo_vulkan.c
+          - shaders
+          - shaders_v1
+          - vl_platform_apple.m
+          - vl_platform_android.c
+      - path: ../ModelAssets
+        type: folder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.gameme.logcutter.velo
+        INFOPLIST_FILE: Info.plist
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        GCC_OPTIMIZATION_LEVEL: "3"
+        DEAD_CODE_STRIPPING: YES
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "../gen"
+          - "../runtime"
+          - "../../../mustang_bench/shared"
+        OTHER_CFLAGS:
+          - "$(inherited)"
+          - "-fobjc-arc"
+          - "-ffast-math"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-framework"
+          - "Metal"
+          - "-framework"
+          - "QuartzCore"
+          - "-framework"
+          - "UIKit"
+          - "-framework"
+          - "ImageIO"
+          - "-framework"
+          - "CoreGraphics"
+          - "-framework"
+          - "Foundation"
+          - "-framework"
+          - "AudioToolbox"

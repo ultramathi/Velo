@@ -1,0 +1,110 @@
+app "Velo Differential Test" {
+    id: "com.velo.difftest",
+    version: "1.0.0",
+    width: 800,
+    height: 600,
+    target_fps: 60,
+    dark: true,
+}
+
+enum Stage { Alpha, Beta, Gamma }
+
+struct Node {
+    pos: vec3,
+    score: int,
+    active: bool,
+}
+
+mesh box = primitive("cube")
+
+state {
+    stage: Stage = Stage.Alpha,
+    step: int = 0,
+    acc_i: int = 0,
+    arr: [int; 4],
+    nodes: [Node; 3],
+    v2: vec2 = vec2(3.0, 4.0),
+    v3: vec3 = vec3(1.0, 2.0, 2.0),
+}
+
+fn fib(n: int) -> int {
+    if n <= 1 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn classify(x: int) -> int {
+    return x > 50 ? (x - 10) : (x + 10)
+}
+
+on init {
+    srand(12345)
+    for i in 0..4 {
+        arr[i] = (i + 1) * 10
+    }
+    for j in 0..3 {
+        nodes[j] = Node {
+            pos: vec3(to_float(j) * 0.5, 1.0, 0.0),
+            score: (j + 1) * 7,
+            active: j != 1,
+        }
+    }
+
+    let r1 = rand_int(10, 99)
+    let r2 = rand_int(10, 99)
+    let r3 = rand_int(-50, 50)
+    let f10 = fib(10)
+    let c1 = classify(60)
+    let c2 = classify(20)
+    let clamp_lo = arr[-3]
+    let clamp_hi = arr[99]
+
+    let vsum = v3 + vec3(2.0, 1.0, 2.0)
+    let vdiff = vsum - vec3(1.0, 1.0, 0.0)
+    let vmul = vdiff * 0.5
+    let vdot = dot(v2, vec2(2.0, 1.0))
+    let vlen = length(v2)
+
+    let hit_a = aabb_overlap(vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), vec3(1.5, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
+    let miss_a = aabb_overlap(vec3(0.0, 0.0, 0.0), vec3(0.5, 0.5, 0.5), vec3(3.0, 0.0, 0.0), vec3(0.5, 0.5, 0.5))
+    let hit_s = sphere_overlap(vec3(0.0, 0.0, 0.0), 1.5, vec3(2.0, 0.0, 0.0), 1.0)
+
+    store_set_int("diff_k", 4242)
+    let kv = store_get_int("diff_k", -1)
+
+    log_info(fmt("DIFF:init fib={} c1={} c2={} rng=({},{},{})", f10, c1, c2, r1, r2, r3))
+    log_info(fmt("DIFF:arr lo={} hi={} kv={} ov=({},{},{})", clamp_lo, clamp_hi, kv, hit_a, miss_a, hit_s))
+    log_info(fmt("DIFF:vec m={} d={:.2f} l={:.2f}", vmul, vdot, vlen))
+}
+
+on update(dt: float) {
+    step += 1
+    mut sum: int = 0
+    mut k: int = 0
+    while k < 10 {
+        k += 1
+        if k == 3 { continue }
+        if k == 8 { break }
+        sum += k
+    }
+    acc_i += sum + (step * 2)
+    if step == 2 {
+        stage = Stage.Beta
+    } else {
+        if step >= 4 {
+            stage = Stage.Gamma
+        }
+    }
+    let rn = rand_int(0, 1000)
+    let active_cnt = (nodes[0].active ? 1 : 0) + (nodes[1].active ? 1 : 0) + (nodes[2].active ? 1 : 0)
+    log_info(fmt("DIFF:tick={} acc={} act={} st={} rn={}", step, acc_i, active_cnt, stage == Stage.Gamma, rn))
+}
+
+on draw3d {
+    draw_mesh(box, vec3(0.0, 0.5, 0.0), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), #06d6a0)
+}
+
+ui {
+    column(padding: 12, gap: 8) {
+        text(fmt("Diff {}", step), size: 16, bold: true)
+    }
+}

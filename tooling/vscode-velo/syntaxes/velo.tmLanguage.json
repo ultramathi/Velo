@@ -1,0 +1,149 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Velo",
+  "scopeName": "source.velo",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#colors" },
+    { "include": "#numbers" },
+    { "include": "#declarations" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#widgets" },
+    { "include": "#builtins" },
+    { "include": "#constants" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.velo",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.velo",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.velo",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.velo",
+          "match": "\\\\."
+        },
+        {
+          "name": "constant.other.placeholder.velo",
+          "match": "\\{[^}]*\\}"
+        }
+      ]
+    },
+    "colors": {
+      "patterns": [
+        {
+          "name": "constant.other.color.rgb-value.velo",
+          "match": "#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.velo",
+          "match": "\\b0[xX][0-9a-fA-F]+\\b"
+        },
+        {
+          "name": "constant.numeric.float.velo",
+          "match": "\\b[0-9]+\\.[0-9]+(?:[eE][+-]?[0-9]+)?\\b"
+        },
+        {
+          "name": "constant.numeric.scientific.velo",
+          "match": "\\b[0-9]+[eE][+-]?[0-9]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.velo",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.function.velo" },
+            "2": { "name": "entity.name.function.velo" }
+          }
+        },
+        {
+          "match": "\\b(struct|enum)\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.type.velo" },
+            "2": { "name": "entity.name.type.velo" }
+          }
+        },
+        {
+          "match": "\\b(on)\\s+(init|update|draw3d|tap|drag|key|http)\\b",
+          "captures": {
+            "1": { "name": "keyword.control.hook.velo" },
+            "2": { "name": "entity.name.function.hook.velo" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.velo",
+          "match": "\\b(app|enum|struct|mesh|state|fn|on|ui|let|if|else|for|in|while|return|break|continue)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.velo",
+          "match": "\\b(int|float|bool|string|vec2|vec3|vec4|color|void)\\b"
+        }
+      ]
+    },
+    "widgets": {
+      "patterns": [
+        {
+          "name": "support.class.ui-widget.velo",
+          "match": "\\b(column|row|stack|box|card|scroll|spacer|text|button|input|toggle|slider|progress|badge|canvas|viewport3d)\\b"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.velo",
+          "match": "\\b(primitive|glb|vec2|vec3|vec4|rgb|rgba|length|dot|normalize|cross|clamp|lerp|min|max|abs|sin|cos|tan|atan2|sqrt|pow|floor|ceil|to_int|to_float|fmt|str_len|str_eq|str_concat|srand|rand|rand_range|rand_int|aabb_overlap|sphere_overlap|ray_plane_hit|scene_clear|scene_camera|scene_sun|scene_fill|scene_ambient|draw_mesh|canvas_rect|canvas_circle|canvas_line|canvas_text|audio_beep|audio_sfx|store_get_int|store_set_int|store_get_str|store_set_str|http_get|haptic_tap|screen_width|screen_height|time_now|log_info)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.velo",
+          "match": "\\b(true|false)\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.velo",
+          "match": "(\\.\\.|\\+=|-=|\\*=|/=|==|!=|<=|>=|&&|\\|\\||[+\\-*/%<>=!?:])"
+        }
+      ]
+    }
+  }
+}

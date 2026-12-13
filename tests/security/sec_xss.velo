@@ -1,0 +1,18 @@
+app "Evil </script><script>alert(1)</script> & \"XSS\"" {
+    id: "com.velo.secxss",
+    version: "1.0.0",
+    width: 640,
+    height: 480,
+    target_fps: 60,
+    dark: true,
+}
+
+state {
+    payload: string = "</script><img src=x onerror=alert(1)>\u2028&\"'",
+}
+
+ui {
+    column(padding: 16, gap: 8) {
+        text(payload, size: 16)
+    }
+}

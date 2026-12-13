@@ -1,0 +1,245 @@
+app "Neon Dodge 3D" {
+    id: "com.velo.neondodge",
+    version: "1.0.0",
+    width: 960,
+    height: 760,
+    target_fps: 90,
+    dark: true,
+}
+
+enum GameMode { Playing, GameOver }
+
+struct Hazard {
+    pos: vec3,
+    is_gem: bool,
+    active: bool,
+}
+
+struct Spark {
+    pos: vec3,
+    vel: vec3,
+    life: float,
+    col: color,
+    active: bool,
+}
+
+mesh track_plane = primitive("plane")
+mesh player_ship = primitive("cube")
+mesh hazard_block = primitive("cylinder")
+mesh gem_orb = primitive("sphere")
+
+state {
+    mode: GameMode = GameMode.Playing,
+    ship_x: float = 0.0,
+    target_x: float = 0.0,
+    speed: float = 11.0,
+    score: int = 0,
+    best_score: int = 0,
+    t_accum: float = 0.0,
+    spawn_t: float = 0.0,
+    hazards: [Hazard; 18],
+    sparks: [Spark; 24],
+    key_left: bool = false,
+    key_right: bool = false,
+}
+
+fn spawn_burst(at: vec3, col: color) {
+    mut n: int = 0
+    for i in 0..24 {
+        if !sparks[i].active && n < 8 {
+            sparks[i] = Spark {
+                pos: at,
+                vel: vec3(rand_range(-4.0, 4.0), rand_range(2.0, 6.0), rand_range(-3.0, 3.0)),
+                life: 0.45,
+                col: col,
+                active: true,
+            }
+            n += 1
+        }
+    }
+}
+
+fn seed_wave(start_z: float) {
+    let lane = rand_int(-1, 1)
+    let lx = to_float(lane) * 2.2
+    let make_gem = (rand_int(0, 2) == 0)
+    for i in 0..18 {
+        if !hazards[i].active {
+            hazards[i] = Hazard {
+                pos: vec3(lx, 0.75, start_z),
+                is_gem: make_gem,
+                active: true,
+            }
+            return
+        }
+    }
+}
+
+fn restart_game() {
+    mode = GameMode.Playing
+    ship_x = 0.0
+    target_x = 0.0
+    speed = 11.0
+    score = 0
+    spawn_t = 0.0
+    for i in 0..18 { hazards[i].active = false }
+    for i in 0..24 { sparks[i].active = false }
+    seed_wave(-16.0)
+    seed_wave(-24.0)
+    seed_wave(-32.0)
+    audio_beep(520.0, 0.07)
+}
+
+on init {
+    srand(2026)
+    best_score = store_get_int("neon_best", 0)
+    scene_clear(#070b14)
+    scene_camera(vec3(0.0, 5.2, 8.2), vec3(0.0, 0.6, -4.0), 50.0)
+    scene_sun(vec3(6.0, 14.0, 7.0), vec3(0.0, 0.0, -6.0), rgb(3.0, 2.85, 2.6), 16.0)
+    scene_fill(vec3(-5.0, 4.0, 4.0), rgb(0.35, 0.55, 0.85))
+    scene_ambient(rgb(0.20, 0.24, 0.35))
+    restart_game()
+}
+
+on tap(x: float, y: float) {
+    if mode == GameMode.GameOver {
+        restart_game()
+        return
+    }
+    let w = screen_width()
+    if x < w * 0.5 { target_x = clamp(target_x - 2.2, -2.2, 2.2) }
+    else { target_x = clamp(target_x + 2.2, -2.2, 2.2) }
+}
+
+on drag(x: float, y: float, dx: float, dy: float) {
+    if mode == GameMode.Playing {
+        target_x = clamp(target_x + dx * 0.025, -2.6, 2.6)
+    }
+}
+
+on key(code: int, down: bool) {
+    if code == 37 || code == 65 { key_left = down }
+    if code == 39 || code == 68 { key_right = down }
+    if down && code == 32 && mode == GameMode.GameOver { restart_game() }
+}
+
+on update(dt: float) {
+    t_accum += dt
+    for i in 0..24 {
+        if sparks[i].active {
+            sparks[i].pos += sparks[i].vel * dt
+            sparks[i].vel.y -= 14.0 * dt
+            sparks[i].life -= dt
+            if sparks[i].life <= 0.0 { sparks[i].active = false }
+        }
+    }
+
+    if mode != GameMode.Playing { return }
+
+    if key_left { target_x = clamp(target_x - dt * 8.5, -2.6, 2.6) }
+    if key_right { target_x = clamp(target_x + dt * 8.5, -2.6, 2.6) }
+    ship_x = lerp(ship_x, target_x, clamp(dt * 14.0, 0.0, 1.0))
+
+    speed = min(24.0, speed + dt * 0.35)
+    spawn_t += dt
+    if spawn_t >= max(0.32, 0.72 - (speed - 11.0) * 0.025) {
+        spawn_t = 0.0
+        seed_wave(-36.0)
+    }
+
+    let ship_p = vec3(ship_x, 0.55, 2.0)
+    let ship_half = vec3(0.48, 0.40, 0.65)
+    for i in 0..18 {
+        if !hazards[i].active { continue }
+        hazards[i].pos.z += speed * dt
+        if hazards[i].is_gem {
+            if sphere_overlap(ship_p, 0.75, hazards[i].pos, 0.55) {
+                hazards[i].active = false
+                score += 25
+                if score > best_score {
+                    best_score = score
+                    store_set_int("neon_best", best_score)
+                }
+                spawn_burst(hazards[i].pos, #ffd166)
+                audio_sfx("coin")
+                haptic_tap()
+                continue
+            }
+        } else {
+            if aabb_overlap(ship_p, ship_half, hazards[i].pos, vec3(0.55, 0.70, 0.55)) {
+                hazards[i].active = false
+                mode = GameMode.GameOver
+                spawn_burst(ship_p, #ff595e)
+                audio_beep(140.0, 0.25)
+                if score > best_score {
+                    best_score = score
+                    store_set_int("neon_best", best_score)
+                }
+                return
+            }
+        }
+        if hazards[i].pos.z > 6.5 {
+            hazards[i].active = false
+            score += 5
+            if score > best_score {
+                best_score = score
+                store_set_int("neon_best", best_score)
+            }
+        }
+    }
+}
+
+on draw3d {
+    /* Track floor & glowing lane rails */
+    draw_mesh(track_plane, vec3(0.0, 0.0, -14.0), vec3(0.0, 0.0, 0.0), vec3(8.5, 1.0, 52.0), #111b2e)
+    draw_mesh(player_ship, vec3(-4.2, 0.12, -14.0), vec3(0.0, 0.0, 0.0), vec3(0.22, 0.24, 52.0), #06d6a0)
+    draw_mesh(player_ship, vec3(4.2, 0.12, -14.0), vec3(0.0, 0.0, 0.0), vec3(0.22, 0.24, 52.0), #06d6a0)
+
+    /* Player spacecraft */
+    let roll = (ship_x - target_x) * 0.35
+    draw_mesh(player_ship, vec3(ship_x, 0.55, 2.0), vec3(0.0, 0.0, roll), vec3(1.1, 0.42, 1.45), #06d6a0)
+    draw_mesh(gem_orb, vec3(ship_x, 0.85, 2.05), vec3(0.0, t_accum * 3.0, 0.0), vec3(0.55, 0.35, 0.7), #38bdf8)
+
+    /* Hazards & Collectibles */
+    for i in 0..18 {
+        if !hazards[i].active { continue }
+        if hazards[i].is_gem {
+            draw_mesh(gem_orb, hazards[i].pos, vec3(0.0, t_accum * 4.0, 0.0), vec3(0.9, 0.9, 0.9), #ffd166)
+        } else {
+            draw_mesh(hazard_block, hazards[i].pos, vec3(0.0, 0.0, 0.0), vec3(1.15, 1.5, 1.15), #ff595e)
+        }
+    }
+
+    /* Spark particles */
+    for i in 0..24 {
+        if sparks[i].active {
+            let s = max(0.08, sparks[i].life * 0.7)
+            draw_mesh(player_ship, sparks[i].pos, vec3(t_accum * 8.0, t_accum * 5.0, 0.0), vec3(s, s, s), sparks[i].col)
+        }
+    }
+}
+
+ui {
+    stack {
+        viewport3d()
+        column(padding: 20, gap: 10) {
+            card(padding: 12, bg: #0c1322cc) {
+                row(justify: between, align: center) {
+                    column(gap: 2) {
+                        text("NEON DODGE 3D · VELO METAL", size: 13, bold: true, color: #06d6a0)
+                        text(fmt("Score: {}   |   Best: {}", score, best_score), size: 20, bold: true)
+                    }
+                    badge(fmt("{:.1f} m/s", speed), bg: #ffd166, color: #081018)
+                }
+            }
+            spacer()
+            if mode == GameMode.GameOver {
+                card(padding: 18, gap: 10, bg: #0f172ae6) {
+                    text("COLLISION DETECTED!", size: 22, bold: true, color: #ff595e)
+                    text(fmt("Final Score: {}  (Best: {})", score, best_score), size: 15)
+                    button("PLAY AGAIN", on_click: restart_game)
+                }
+            }
+        }
+    }
+}

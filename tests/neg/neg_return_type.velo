@@ -1,0 +1,7 @@
+app "Neg" { id: "com.velo.neg", width: 320, height: 240, target_fps: 60 }
+fn bad_ret() -> int {
+    return "wrong"
+}
+on init {
+    let x = bad_ret()
+}

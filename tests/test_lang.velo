@@ -1,0 +1,135 @@
+app "Velo Lang Test Suite" {
+    id: "com.velo.test",
+    version: "1.0.0",
+    width: 1280,
+    height: 800,
+    target_fps: 60,
+    dark: true,
+}
+
+enum Mode { Menu, Playing, Done }
+
+struct BoxItem {
+    pos: vec3,
+    vel: vec3,
+    hp: int,
+    alive: bool,
+}
+
+mesh unit_box = primitive("cube")
+
+state {
+    mode: Mode = Mode.Playing,
+    tick: int = 0,
+    score: int = 0,
+    speed: float = 2.5,
+    muted: bool = false,
+    title: string = "Initial",
+    boxes: [BoxItem; 4],
+    total_fib: int = 0,
+}
+
+fn fib(n: int) -> int {
+    if n <= 1 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn on_reset() {
+    score = 0
+    mode = Mode.Menu
+}
+
+fn on_select(idx: int) {
+    boxes[idx].hp -= 1
+    if boxes[idx].hp <= 0 {
+        boxes[idx].alive = false
+    }
+    score += 10
+}
+
+fn draw_graph(w: float, h: float) {
+    canvas_rect(0.0, 0.0, w, h, #101828)
+    canvas_circle(w * 0.5, h * 0.5, 16.0, #06d6a0)
+    canvas_line(0.0, 0.0, w, h, 2.0, #ffd166)
+    canvas_text(fmt("F7={}", total_fib), 8.0, 20.0, 14.0, #ffffff)
+}
+
+on init {
+    srand(42)
+    scene_clear(#0b1220)
+    scene_camera(vec3(0.0, 6.0, 10.0), vec3(0.0, 0.0, 0.0), 45.0)
+    scene_sun(vec3(5.0, 10.0, 5.0), vec3(0.0, 0.0, 0.0), rgb(2.5, 2.4, 2.2), 12.0)
+    scene_fill(vec3(-3.0, 4.0, -3.0), rgb(0.4, 0.5, 0.7))
+    scene_ambient(rgb(0.2, 0.25, 0.3))
+
+    for i in 0..4 {
+        let fx = to_float(i) * 1.5 - 2.25
+        boxes[i] = BoxItem {
+            pos: vec3(fx, 1.0, 0.0),
+            vel: vec3(0.5, 0.0, 0.0),
+            hp: 3,
+            alive: true,
+        }
+    }
+
+    total_fib = fib(7)
+    store_set_int("best_score", 99)
+    let loaded = store_get_int("best_score", 0)
+    let hit_aabb = aabb_overlap(vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), vec3(1.5, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
+    let hit_sph = sphere_overlap(vec3(0.0, 0.0, 0.0), 1.0, vec3(1.5, 0.0, 0.0), 1.0)
+    let vadd = vec3(1.0, 2.0, 3.0) + vec3(4.0, 5.0, 6.0)
+    let sc = vadd * 2.0
+    let ok = (total_fib == 13) && (loaded == 99) && hit_aabb && hit_sph && (to_int(sc.x) == 10)
+    log_info(fmt("TEST_LANG_INIT fib={} loaded={} sc={} ok={}", total_fib, loaded, sc, ok))
+}
+
+on update(dt: float) {
+    tick += 1
+    mut acc: float = 0.0
+    mut k: int = 0
+    while k < 3 {
+        if k == 1 { k += 1; continue }
+        acc += to_float(k) * speed * dt
+        k += 1
+    }
+    for i in 0..4 {
+        if !boxes[i].alive { continue }
+        boxes[i].pos += boxes[i].vel * dt
+    }
+    score += acc > 0.0 ? 1 : 0
+}
+
+on draw3d {
+    for i in 0..4 {
+        if boxes[i].alive {
+            draw_mesh(unit_box, boxes[i].pos, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), #06d6a0)
+        }
+    }
+}
+
+ui {
+    column(padding: 16, gap: 10) {
+        row(justify: between, align: center) {
+            text(fmt("Velo Test T={}", tick), size: 20, bold: true)
+            badge(fmt("{}", score), bg: #06d6a0, color: #041014)
+        }
+        card(padding: 12, gap: 8, bg: #1e293b, radius: 10) {
+            input("Title...", bind: title)
+            row(gap: 10, align: center) {
+                toggle(bind: muted)
+                slider(bind: speed, min: 0.5, max: 10.0)
+            }
+            progress(to_float(tick) / 10.0, max: 1.0, color: #ffd166)
+        }
+        if mode == Mode.Playing {
+            row(gap: 8) {
+                for i in 0..4 {
+                    button(fmt("Box {}", i), on_click: on_select(i))
+                }
+            }
+        } else {
+            button("Reset", on_click: on_reset)
+        }
+        canvas(width: 240, height: 120, on_draw: draw_graph)
+    }
+}

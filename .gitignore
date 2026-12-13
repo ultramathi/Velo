@@ -1,0 +1,10 @@
+bin/
+*.o
+*.a
+*.so
+*.dylib
+.DS_Store
+gen/velo_app_gen.h
+build/
+dist/
+pwned

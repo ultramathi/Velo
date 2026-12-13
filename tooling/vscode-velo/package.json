@@ -1,0 +1,35 @@
+{
+  "name": "velo-lang",
+  "displayName": "Velo 1.0 Language",
+  "description": "Syntax highlighting and language support for Velo (.velo) zero-dependency cross-platform apps and 3D/2D games.",
+  "version": "1.0.0",
+  "publisher": "velo-lang",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "velo",
+        "aliases": [
+          "Velo",
+          "velo"
+        ],
+        "extensions": [
+          ".velo"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "velo",
+        "scopeName": "source.velo",
+        "path": "./syntaxes/velo.tmLanguage.json"
+      }
+    ]
+  }
+}

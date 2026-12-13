@@ -1,0 +1,40 @@
+app "Security Format & OOB Suite" {
+    id: "com.velo.secfmt",
+    version: "1.0.0",
+    width: 640,
+    height: 480,
+    target_fps: 60,
+    dark: true,
+}
+
+state {
+    arr: [int; 4],
+    msg: string = "",
+    req_id: int = 0,
+}
+
+on init {
+    arr[0] = 11
+    arr[3] = 77
+    // Out-of-bounds read/write safely clamped to [0, 3]
+    arr[-5] = 42
+    arr[999] = 88
+    let r_lo = arr[-10]
+    let r_hi = arr[500]
+    // Malicious printf specifiers and custom format specs safely neutralized
+    let s1 = fmt("100% %n %s {:.\"} {}", 7)
+    // Blocked file:// URL scheme in http_get
+    req_id = http_get("file:///etc/passwd")
+    msg = s1
+    log_info(fmt("SEC_FMT_OOB_OK lo={} hi={} rid={} s={}", r_lo, r_hi, req_id, s1))
+}
+
+on http(id: int, status: int, body: string) {
+    msg = fmt("http {} st={} body={}", id, status, body)
+}
+
+ui {
+    column(padding: 16, gap: 8) {
+        text(msg, size: 16)
+    }
+}

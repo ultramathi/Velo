@@ -1,0 +1,129 @@
+// Velo (.velo) — Zero-Dependency Native 3D & UI Application
+// Compiles directly via `veloc` -> C11 AST headers -> Metal (iOS) & Vulkan 1.1 (Android)
+
+app "TimberBench Velo" {
+    id: "com.gameme.logcutter.velo",
+    version: "1.0.0",
+    assets: "ModelAssets",
+    manifest: "manifest.json",
+    clear_color: rgba(0.72, 0.84, 0.95, 1.0),
+    shadow_map: 1024,
+    target_fps: 90,
+    max_render_pixels: 0,
+    dedup_textures: true,
+    memoryless_depth: true,
+}
+
+camera main {
+    fov: 45.0,
+    near: 0.05,
+    far: 50.0,
+    pos: vec3(0.0, 1.55, 2.35),
+    target: vec3(0.0, 0.72, 0.0),
+}
+
+light sun {
+    pos: vec3(4.0, 8.0, 5.0),
+    target: vec3(0.0, 0.65, 0.0),
+    color: rgb(3.1, 2.91, 2.60),
+    ortho: 5.5,
+}
+
+light fill {
+    dir: vec3(-4.0, 4.5, -3.0),
+    color: rgb(0.58, 0.70, 0.86),
+}
+
+ambient rgb(0.24, 0.29, 0.36)
+
+mesh clearing   = "clearing_env.glb"
+mesh stump      = "stump.glb"
+mesh log_whole  = "log_whole.glb"
+mesh axe        = "axe.glb"
+mesh half_left  = "log_half_left.glb"
+mesh half_right = "log_half_right.glb"
+mesh chip       = "wood_chip.glb"
+
+entity ground {
+    mesh: clearing,
+    pos: vec3(0.0, 0.0, 0.0),
+}
+
+entity block {
+    mesh: stump,
+    pos: vec3(0.0, 0.0, 0.0),
+}
+
+entity log {
+    mesh: log_whole,
+    pos: vec3(0.0, 0.65, 0.0),
+    respawn: 0.22,
+}
+
+entity tool {
+    mesh: axe,
+    pivot: vec3(0.68, 0.86, 0.08),
+    yaw: -0.18,
+    idle: 0.45,
+}
+
+pool halves_left {
+    mesh: half_left,
+    cap: 45,
+    floor: 0.11,
+    bounce: 0.35,
+    v_damp: 0.72,
+    a_damp: 0.65,
+    b_thresh: -0.4,
+    euler: zx,
+}
+
+pool halves_right {
+    mesh: half_right,
+    cap: 45,
+    floor: 0.11,
+    bounce: 0.35,
+    v_damp: 0.72,
+    a_damp: 0.65,
+    b_thresh: -0.4,
+    euler: zx,
+}
+
+pool chips {
+    mesh: chip,
+    cap: 500,
+    floor: 0.02,
+    bounce: 0.30,
+    v_damp: 0.68,
+    a_damp: 0.60,
+    b_thresh: -0.3,
+    euler: yx,
+}
+
+action chop {
+    windup: 0.08,
+    strike: 0.11,
+    recover: 0.16,
+    on_impact {
+        split log;
+        spawn halves_left, halves_right pair 1;
+        spawn chips count 8;
+    }
+}
+
+benchmark timber {
+    duration: 50.0,
+    seed: 0x13579BDF,
+    phase warmup   { end: 5.0,  interval: 1.00, halves: 8,  chips: 40  }
+    phase standard { end: 20.0, interval: 0.60, halves: 12, chips: 80  }
+    phase medium   { end: 35.0, interval: 0.25, halves: 40, chips: 220 }
+    phase heavy    { end: 50.0, interval: 0.15, halves: 90, chips: 500 }
+}
+
+hud overlay {
+    title: "TIMBERBENCH · VELO",
+    accent: "#06D6A0",
+    refresh_hz: 4,
+    button: "RUN BENCH",
+    on_tap: chop,
+}

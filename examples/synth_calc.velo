@@ -1,0 +1,156 @@
+app "SynthCalc 2D" {
+    id: "com.velo.synthcalc",
+    version: "1.0.0",
+    width: 820,
+    height: 760,
+    target_fps: 60,
+    dark: true,
+}
+
+state {
+    display: string = "0",
+    acc: float = 0.0,
+    cur_num: int = 0,
+    pending_op: int = 0,
+    fresh_entry: bool = true,
+    freq: float = 330.0,
+    amp: float = 0.75,
+    square_wave: bool = false,
+    phase_t: float = 0.0,
+}
+
+fn digit_press(d: int) {
+    if fresh_entry {
+        cur_num = d
+        fresh_entry = false
+    } else if cur_num < 1000000 {
+        cur_num = cur_num * 10 + d
+    }
+    display = fmt("{}", cur_num)
+    audio_beep(freq + to_float(d) * 30.0, 0.04)
+}
+
+fn apply_op(next_op: int) {
+    let rhs = to_float(cur_num)
+    if pending_op == 1 { acc += rhs }
+    else if pending_op == 2 { acc -= rhs }
+    else if pending_op == 3 { acc *= rhs }
+    else if pending_op == 4 && abs(rhs) > 1e-4 { acc /= rhs }
+    else { acc = rhs }
+
+    pending_op = next_op
+    cur_num = to_int(acc)
+    display = fmt("{:.2f}", acc)
+    fresh_entry = true
+    audio_beep(freq, 0.05)
+}
+
+fn do_add() { apply_op(1) }
+fn do_sub() { apply_op(2) }
+fn do_mul() { apply_op(3) }
+fn do_div() { apply_op(4) }
+fn do_eq()  { apply_op(0); audio_sfx("win") }
+
+fn do_clear() {
+    acc = 0.0
+    cur_num = 0
+    pending_op = 0
+    fresh_entry = true
+    display = "0"
+    audio_beep(180.0, 0.06)
+}
+
+fn play_tone() {
+    audio_beep(freq, 0.25)
+    haptic_tap()
+}
+
+fn draw_scope(w: float, h: float) {
+    canvas_rect(0.0, 0.0, w, h, #090e1a)
+    let mid_y = h * 0.5
+    canvas_line(0.0, mid_y, w, mid_y, 1.0, #1e293b)
+
+    mut prev_x: float = 0.0
+    mut prev_y: float = mid_y
+    let steps = 48
+    for i in 0..49 {
+        let t = to_float(i) / to_float(steps)
+        let x = t * w
+        let cyc = t * (freq / 110.0) * 6.28318 + phase_t
+        let s = sin(cyc)
+        let wave = square_wave ? (s >= 0.0 ? 1.0 : -1.0) : s
+        let y = mid_y - wave * (h * 0.36 * amp)
+        if i > 0 {
+            canvas_line(prev_x, prev_y, x, y, 2.5, square_wave ? #ffd166 : #06d6a0)
+        }
+        prev_x = x
+        prev_y = y
+    }
+    canvas_circle(w - 18.0, 18.0, 6.0, square_wave ? #ffd166 : #06d6a0)
+    canvas_text(fmt("{:.0f} Hz · {}", freq, square_wave ? "SQUARE" : "SINE"), 12.0, 8.0, 13.0, #94a3b8)
+}
+
+on init {
+    scene_clear(#0b1220)
+    cur_num = 42
+    acc = 42.0
+    display = "42"
+}
+
+on update(dt: float) {
+    phase_t += dt * 4.5
+}
+
+ui {
+    column(padding: 20, gap: 14, bg: #0b1220) {
+        row(justify: between, align: center, gap: 10) {
+            text("SynthCalc 2D · Velo", flex: 1, size: 20, bold: true)
+            button("Play Tone", on_click: play_tone, bg: #ffd166, color: #0b1220)
+        }
+
+        card(padding: 12, gap: 10) {
+            canvas(width: 760, height: 150, on_draw: draw_scope)
+            row(gap: 12, align: center) {
+                text("Freq", size: 13, color: #94a3b8)
+                box(flex: 1) { slider(bind: freq, min: 110.0, max: 880.0) }
+                text("Amp", size: 13, color: #94a3b8)
+                box(flex: 1) { slider(bind: amp, min: 0.1, max: 1.0) }
+                text("Sq", size: 13, color: #94a3b8)
+                toggle(bind: square_wave, color: #ffd166)
+            }
+        }
+
+        card(padding: 16, gap: 10) {
+            card(padding: 14, bg: #090e1a, radius: 10) {
+                row(justify: between, align: center) {
+                    badge(pending_op == 0 ? "VAL" : "OP", bg: #334155, color: #e2e8f0)
+                    text(display, size: 28, bold: true, color: #06d6a0)
+                }
+            }
+            row(gap: 8) {
+                button("7", flex: 1, on_click: digit_press(7), bg: #1e293b, color: #f8fafc)
+                button("8", flex: 1, on_click: digit_press(8), bg: #1e293b, color: #f8fafc)
+                button("9", flex: 1, on_click: digit_press(9), bg: #1e293b, color: #f8fafc)
+                button("/", flex: 1, on_click: do_div, bg: #3b82f6, color: #ffffff)
+            }
+            row(gap: 8) {
+                button("4", flex: 1, on_click: digit_press(4), bg: #1e293b, color: #f8fafc)
+                button("5", flex: 1, on_click: digit_press(5), bg: #1e293b, color: #f8fafc)
+                button("6", flex: 1, on_click: digit_press(6), bg: #1e293b, color: #f8fafc)
+                button("*", flex: 1, on_click: do_mul, bg: #3b82f6, color: #ffffff)
+            }
+            row(gap: 8) {
+                button("1", flex: 1, on_click: digit_press(1), bg: #1e293b, color: #f8fafc)
+                button("2", flex: 1, on_click: digit_press(2), bg: #1e293b, color: #f8fafc)
+                button("3", flex: 1, on_click: digit_press(3), bg: #1e293b, color: #f8fafc)
+                button("-", flex: 1, on_click: do_sub, bg: #3b82f6, color: #ffffff)
+            }
+            row(gap: 8) {
+                button("C", flex: 1, on_click: do_clear, bg: #ef4444, color: #ffffff)
+                button("0", flex: 1, on_click: digit_press(0), bg: #1e293b, color: #f8fafc)
+                button("=", flex: 1, on_click: do_eq, bg: #06d6a0, color: #041014)
+                button("+", flex: 1, on_click: do_add, bg: #3b82f6, color: #ffffff)
+            }
+        }
+    }
+}

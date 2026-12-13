@@ -1,0 +1,176 @@
+app "TaskFlow Studio" {
+    id: "com.velo.taskflow",
+    version: "1.0.0",
+    width: 860,
+    height: 760,
+    target_fps: 60,
+    dark: true,
+}
+
+enum Filter { All, Active, Done }
+
+struct Task {
+    title: string,
+    done: bool,
+    active: bool,
+    tag: string,
+}
+
+state {
+    tasks: [Task; 12],
+    draft: string = "",
+    filter: Filter = Filter.All,
+    only_urgent: bool = false,
+    net_status: string = "Offline Cache Ready",
+    total_count: int = 0,
+    done_count: int = 0,
+}
+
+fn recount() {
+    mut tot: int = 0
+    mut dn: int = 0
+    for i in 0..12 {
+        if tasks[i].active {
+            tot += 1
+            if tasks[i].done { dn += 1 }
+        }
+    }
+    total_count = tot
+    done_count = dn
+    store_set_int("saved_total", tot)
+    store_set_int("saved_done", dn)
+}
+
+fn seed_item(idx: int, label: string, tag_s: string, is_done: bool) {
+    tasks[idx] = Task { title: label, done: is_done, active: true, tag: tag_s }
+}
+
+on init {
+    scene_clear(#0b1220)
+    let prev_done = store_get_int("saved_done", 1)
+    seed_item(0, "Compile Velo 1.0 zero-dep toolchain", "CORE", true)
+    seed_item(1, "Ship Flexbox UI & CoreText renderer", "UI", prev_done > 0)
+    seed_item(2, "Verify Metal 3D PBR shadows on Apple Silicon", "GPU", false)
+    seed_item(3, "Deploy showcase apps to tablet & iPhone", "MOBILE", false)
+    recount()
+}
+
+fn add_task() {
+    if str_len(draft) == 0 {
+        net_status = "Type a task title first!"
+        audio_beep(220.0, 0.06)
+        return
+    }
+    for i in 0..12 {
+        if !tasks[i].active {
+            tasks[i] = Task { title: draft, done: false, active: true, tag: only_urgent ? "URGENT" : "NEW" }
+            draft = ""
+            recount()
+            net_status = fmt("Added task #{}", i + 1)
+            audio_sfx("coin")
+            haptic_tap()
+            return
+        }
+    }
+    net_status = "Task list full (12 max)"
+}
+
+fn toggle_task(idx: int) {
+    if idx >= 0 && idx < 12 && tasks[idx].active {
+        tasks[idx].done = !tasks[idx].done
+        recount()
+        audio_sfx("hit")
+        haptic_tap()
+    }
+}
+
+fn delete_task(idx: int) {
+    if idx >= 0 && idx < 12 {
+        tasks[idx].active = false
+        recount()
+        audio_beep(280.0, 0.05)
+    }
+}
+
+fn set_filter_all() { filter = Filter.All }
+fn set_filter_active() { filter = Filter.Active }
+fn set_filter_done() { filter = Filter.Done }
+
+fn sync_network() {
+    net_status = "Fetching HTTP..."
+    let _req = http_get("https://httpbin.org/status/200")
+}
+
+on http(id: int, status: int, body: string) {
+    net_status = status > 0 ? fmt("Synced HTTP {} (#{} ok)", status, id) : fmt("Offline mode (#{})", id)
+}
+
+ui {
+    column(padding: 24, gap: 14, bg: #0b1220) {
+        row(justify: between, align: center, gap: 10) {
+            column(gap: 4, flex: 1) {
+                text("TaskFlow Studio · Velo 1.0", size: 22, bold: true)
+                text(net_status, size: 13, color: #94a3b8)
+            }
+            row(gap: 10, align: center) {
+                badge(fmt("{}/{} Done", done_count, total_count), bg: #06d6a0, color: #041014)
+                button("Sync", on_click: sync_network, bg: #3b82f6, color: #ffffff)
+            }
+        }
+
+        progress(to_float(done_count), max: to_float(max(total_count, 1)), color: #06d6a0)
+
+        card(padding: 14, gap: 10) {
+            row(gap: 10, align: center) {
+                box(flex: 1) {
+                    input("Enter a new task title...", bind: draft)
+                }
+                row(gap: 6, align: center) {
+                    text("Urgent", size: 13, color: #cbd5e1)
+                    toggle(bind: only_urgent, color: #ff595e)
+                }
+                button("+ Add", on_click: add_task)
+            }
+            row(gap: 8) {
+                button("All", on_click: set_filter_all,
+                       bg: filter == Filter.All ? #06d6a0 : #1e293b,
+                       color: filter == Filter.All ? #041014 : #cbd5e1)
+                button("Active", on_click: set_filter_active,
+                       bg: filter == Filter.Active ? #06d6a0 : #1e293b,
+                       color: filter == Filter.Active ? #041014 : #cbd5e1)
+                button("Completed", on_click: set_filter_done,
+                       bg: filter == Filter.Done ? #06d6a0 : #1e293b,
+                       color: filter == Filter.Done ? #041014 : #cbd5e1)
+            }
+        }
+
+        scroll(flex: 1, gap: 8) {
+            for i in 0..12 {
+                if tasks[i].active &&
+                   (filter == Filter.All ||
+                    (filter == Filter.Active && !tasks[i].done) ||
+                    (filter == Filter.Done && tasks[i].done)) {
+                    card(padding: 12, bg: #131c2e) {
+                        row(justify: between, align: center, gap: 10) {
+                            row(gap: 8, align: center, flex: 1) {
+                                badge(tasks[i].tag,
+                                      bg: tasks[i].done ? #334155 : #ffd166,
+                                      color: tasks[i].done ? #cbd5e1 : #0b1220)
+                                text(tasks[i].title, flex: 1, size: 15,
+                                     color: tasks[i].done ? #64748b : #f8fafc,
+                                     bold: !tasks[i].done)
+                            }
+                            row(gap: 8) {
+                                button(tasks[i].done ? "Undo" : "Done",
+                                       on_click: toggle_task(i),
+                                       bg: tasks[i].done ? #334155 : #06d6a0,
+                                       color: tasks[i].done ? #e2e8f0 : #041014)
+                                button("Del", on_click: delete_task(i), bg: #ef4444, color: #ffffff)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
