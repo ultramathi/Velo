@@ -33,3 +33,25 @@ All benchmarks were measured on physical consumer devices using identical canoni
 - **Lenovo Tab (Android Vulkan 1.1 TBDR):** **`44.48 FPS` overall** (`73.16 FPS` `1×`, **`21.50 FPS` `10×`**), `11.66%` total CPU (`4.84%` app), `393.0 MB` PSS, `35.56°C` peak skin temp — beating `#2` TypeGPU (`31.21` overall / `12.26` 10×) and `#4` Expo+GL (`17.46` 10×) with lossless 4B octahedral normals, Forsyth shadow cache reordering, CPU-premultiplied `MVP`, and normal-cone + frustum cluster culling (zero geometry decimation).
 
 See the complete methodology, 26-engine matrices, and 144 device screenshots in **[ultramathi/GameBench](https://github.com/ultramathi/GameBench)**.
+
+---
+
+## CPU & String Scalar/SIMD Benchmark: Levenshtein Distance (`256,000` Pairs)
+
+Measured apples-to-apples on Apple Silicon (`256,000` edit-distance evaluations across `examples/levenshtein_bench.velo`, every implementation verified to identical distance checksum `2384000`):
+
+| Rank | Implementation | Elapsed Time | Relative Speed vs Python |
+| ---: | :--- | ---: | ---: |
+| **1** | **Velo pure `.velo` Myers-32 (`lev_myers32`)** | **6.90 ms** | **342.6× faster** |
+| **2** | **Velo stdlib `str_levenshtein` (64-bit Myers)** | **9.69 ms** | **244.0× faster** |
+| 3 | Raw C (`clang -O3`, Wagner-Fischer scalar DP) | 16.80 ms | 140.7× faster |
+| 4 | Velo pure `.velo` Scalar DP (`lev_scalar`) | 26.02 ms | 90.9× faster |
+| 5 | Node.js V8 (Scalar DP, warmed TurboFan) | 60.71 ms | 38.9× faster |
+| 6 | Python 3 (Scalar DP) | 2,364.22 ms | 1.0× |
+
+Build & reproduce directly from source:
+
+```sh
+./bin/veloc build examples/levenshtein_bench.velo --target cli -o dist/lev && ./dist/lev/levenshtein_bench
+```
+

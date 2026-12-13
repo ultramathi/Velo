@@ -97,9 +97,36 @@ static inline float vl_min(float a, float b) { return a < b ? a : b; }
 static inline float vl_max(float a, float b) { return a > b ? a : b; }
 static inline int vl_imin(int a, int b) { return a < b ? a : b; }
 static inline int vl_imax(int a, int b) { return a > b ? a : b; }
+static inline int vl_imin3(int a, int b, int c) {
+    int m = a < b ? a : b;
+    return m < c ? m : c;
+}
+static inline int vl_band(int a, int b) { return (int)((uint32_t)a & (uint32_t)b); }
+static inline int vl_bor(int a, int b) { return (int)((uint32_t)a | (uint32_t)b); }
+static inline int vl_bxor(int a, int b) { return (int)((uint32_t)a ^ (uint32_t)b); }
+static inline int vl_bnot(int a) { return (int)(~(uint32_t)a); }
+static inline int vl_shl(int a, int n) { return (int)((uint32_t)a << ((uint32_t)n & 31u)); }
+static inline int vl_shr(int a, int n) { return (int)((uint32_t)a >> ((uint32_t)n & 31u)); }
+static inline int vl_popcount(int a) {
+#if defined(__GNUC__) || defined(__clang__)
+    return __builtin_popcount((uint32_t)a);
+#else
+    uint32_t v = (uint32_t)a;
+    v = v - ((v >> 1) & 0x55555555u);
+    v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u);
+    return (int)((((v + (v >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24);
+#endif
+}
 static inline float vl_clamp(float x, float lo, float hi) { return x < lo ? lo : (x > hi ? hi : x); }
 static inline int vl_iclamp(int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); }
-static inline int vl_idx(int i, int n) { return n <= 1 ? 0 : (i < 0 ? 0 : (i >= n ? n - 1 : i)); }
+static inline int vl_idx(int i, int n) {
+#if defined(__GNUC__) || defined(__clang__)
+    if (__builtin_expect((unsigned)i < (unsigned)n, 1)) return i;
+#else
+    if ((unsigned)i < (unsigned)n) return i;
+#endif
+    return i < 0 ? 0 : (n > 0 ? n - 1 : 0);
+}
 static inline bool vl_starts_ci(const char *s, const char *pfx) {
     for (size_t i = 0; pfx[i]; i++) {
         unsigned char a = (unsigned char)s[i], b = (unsigned char)pfx[i];
@@ -123,18 +150,85 @@ static inline float vl_to_float(int x) { return (float)x; }
 
 /* ---------------- String Helpers ---------------- */
 static inline vl_str vl_str_from(const char *s) {
-    vl_str out;
-    if (!s) {
-        out.s[0] = '\0';
-        return out;
-    }
+    vl_str out = {0};
+    if (!s) return out;
     snprintf(out.s, sizeof(out.s), "%s", s);
     return out;
 }
 static inline bool vl_str_eq(vl_str a, vl_str b) { return strcmp(a.s, b.s) == 0; }
 static inline int vl_str_len(vl_str a) { return (int)strlen(a.s); }
+static inline bool vl_str_eq_p(const vl_str *a, const vl_str *b) { return strcmp(a->s, b->s) == 0; }
+static inline int vl_str_len_p(const vl_str *a) {
+    size_t n = strlen(a->s);
+    return n < sizeof(a->s) ? (int)n : (int)(sizeof(a->s) - 1);
+}
+static inline int vl_str_byte_p(const vl_str *a, int i) {
+    if ((unsigned)i >= sizeof(a->s)) return 0;
+    return (int)(unsigned char)a->s[i];
+}
+static inline int vl_str_byte(vl_str a, int i) { return vl_str_byte_p(&a, i); }
+static inline int vl_str_levenshtein_p(const vl_str *sa, const vl_str *sb) {
+    const unsigned char *p = (const unsigned char *)sa->s;
+    const unsigned char *t = (const unsigned char *)sb->s;
+    int m = (int)strlen((const char *)p);
+    int n = (int)strlen((const char *)t);
+    int pre = 0;
+    while (pre < m && pre < n && p[pre] == t[pre]) pre++;
+    p += pre; t += pre; m -= pre; n -= pre;
+    while (m > 0 && n > 0 && p[m - 1] == t[n - 1]) { m--; n--; }
+    if (m > n) {
+        const unsigned char *tmp_s = p; p = t; t = tmp_s;
+        int tmp_n = m; m = n; n = tmp_n;
+    }
+    if (m == 0) return n;
+    if (m <= 64) {
+        uint8_t cmin = 255, cmax = 0;
+        for (int i = 0; i < m; i++) {
+            uint8_t c = p[i];
+            if (c < cmin) cmin = c;
+            if (c > cmax) cmax = c;
+        }
+        uint64_t peq[256];
+        memset(&peq[cmin], 0, (size_t)(cmax - cmin + 1) * sizeof(uint64_t));
+        for (int i = 0; i < m; i++) peq[p[i]] |= (1ULL << i);
+        uint64_t mask = 1ULL << (m - 1);
+        uint64_t vp = ~0ULL, vn = 0ULL;
+        int score = m;
+        for (int j = 0; j < n; j++) {
+            uint8_t c = t[j];
+            uint64_t eq = (c >= cmin && c <= cmax) ? peq[c] : 0ULL;
+            uint64_t xv = eq | vn;
+            uint64_t xh = (((eq & vp) + vp) ^ vp) | eq;
+            uint64_t ph = vn | ~(xh | vp);
+            uint64_t mh = vp & xh;
+            if (ph & mask) score++;
+            else if (mh & mask) score--;
+            ph = (ph << 1) | 1ULL;
+            mh = (mh << 1);
+            vp = mh | ~(xv | ph);
+            vn = ph & xv;
+        }
+        return score;
+    }
+    /* Scalar Hirschberg-style single-row DP for longer strings (65..255 bytes) */
+    int row[256];
+    for (int i = 0; i <= m; i++) row[i] = i;
+    for (int j = 1; j <= n; j++) {
+        uint8_t tc = t[j - 1];
+        int prev = row[0];
+        row[0] = j;
+        for (int i = 1; i <= m; i++) {
+            int cur = row[i];
+            int cost = (p[i - 1] == tc) ? prev : (vl_imin3(prev, cur, row[i - 1]) + 1);
+            row[i] = cost;
+            prev = cur;
+        }
+    }
+    return row[m];
+}
+static inline int vl_str_levenshtein(vl_str a, vl_str b) { return vl_str_levenshtein_p(&a, &b); }
 static inline vl_str vl_str_concat(vl_str a, vl_str b) {
-    vl_str out;
+    vl_str out = {0};
     snprintf(out.s, sizeof(out.s), "%s%s", a.s, b.s);
     return out;
 }
@@ -142,7 +236,7 @@ static inline vl_str vl_str_concat(vl_str a, vl_str b) {
 __attribute__((format(printf, 1, 2)))
 #endif
 static inline vl_str vl_str_fmt(const char *fmt, ...) {
-    vl_str out;
+    vl_str out = {0};
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(out.s, sizeof(out.s), fmt, ap);

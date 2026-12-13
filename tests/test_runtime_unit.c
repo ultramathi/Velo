@@ -363,8 +363,49 @@ static void test_lifecycle_machine(void) {
     printf("[UNIT] Explicit lifecycle & latched command state machine: OK\n");
 }
 
+static int ref_lev_dp(const char *a, const char *b) {
+    int m = (int)strlen(a), n = (int)strlen(b);
+    int row[256];
+    for (int j = 0; j <= n; j++) row[j] = j;
+    for (int i = 1; i <= m; i++) {
+        int prev = row[0];
+        row[0] = i;
+        for (int j = 1; j <= n; j++) {
+            int cur = row[j];
+            row[j] = (a[i - 1] == b[j - 1]) ? prev : (vl_imin3(prev, cur, row[j - 1]) + 1);
+            prev = cur;
+        }
+    }
+    return row[n];
+}
+
+static void test_levenshtein_myers_parity(void) {
+    const char *pairs[][2] = {
+        {"", ""}, {"", "abc"}, {"abc", ""}, {"abc", "abc"},
+        {"kitten", "sitting"}, {"saturday", "sunday"},
+        {"supercalifragilisticexpialidocious", "supercomputerizedextraterrestrially"},
+    };
+    for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i++) {
+        vl_str sa = vl_str_from(pairs[i][0]), sb = vl_str_from(pairs[i][1]);
+        assert(vl_str_levenshtein_p(&sa, &sb) == ref_lev_dp(pairs[i][0], pairs[i][1]));
+    }
+    uint32_t rng = 0xCAFEBABEu;
+    for (int c = 0; c < 400; c++) {
+        vl_str sa = {0}, sb = {0};
+        rng = rng * 1664525u + 1013904223u;
+        int la = (int)((c < 20) ? 0 : (c > 350 ? (70 + (rng % 70)) : (rng % 72)));
+        rng = rng * 1664525u + 1013904223u;
+        int lb = (int)(c > 350 ? (70 + (rng % 70)) : (rng % 72));
+        for (int i = 0; i < la; i++) { rng = rng * 1664525u + 1013904223u; sa.s[i] = (char)('a' + ((rng >> 24) % 8)); }
+        for (int i = 0; i < lb; i++) { rng = rng * 1664525u + 1013904223u; sb.s[i] = (char)('a' + ((rng >> 24) % 8)); }
+        assert(vl_str_levenshtein_p(&sa, &sb) == ref_lev_dp(sa.s, sb.s));
+    }
+    printf("[UNIT] Myers-64 & scalar Levenshtein parity (407 pairs): OK\n");
+}
+
 int main(void) {
     test_oct_norm_roundtrip();
+    test_levenshtein_myers_parity();
     test_real_glb_assets();
     test_glb_binary_fuzzer();
     test_sim_determinism_and_sleep();

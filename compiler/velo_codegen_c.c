@@ -68,6 +68,58 @@ static void emit_c_var_decl(FILE *f, const VlType *ty, const char *c_name) {
 
 static void emit_c_expr(FILE *f, const VlProgram *prog, const VlExpr *e);
 
+typedef struct {
+    const char *name;
+    int64_t lo;
+    int64_t hi; /* exclusive; hi < 0 means shadowed/unknown */
+} VlLoopRange;
+
+static VlLoopRange g_loop_ranges[32];
+static int g_loop_range_depth = 0;
+
+static void push_loop_range(const char *name, int64_t lo, int64_t hi) {
+    if (g_loop_range_depth < 32) {
+        g_loop_ranges[g_loop_range_depth++] = (VlLoopRange){ name, lo, hi };
+    }
+}
+
+static const VlLoopRange *find_loop_range(const char *name) {
+    for (int i = g_loop_range_depth - 1; i >= 0; i--) {
+        if (strcmp(g_loop_ranges[i].name, name) == 0) {
+            return g_loop_ranges[i].hi >= 0 ? &g_loop_ranges[i] : NULL;
+        }
+    }
+    return NULL;
+}
+
+static bool expr_proven_in_range(const VlExpr *idx, int len) {
+    if (!idx || len <= 0) return false;
+    if (idx->kind == EX_INT) {
+        return idx->u.i_val >= 0 && idx->u.i_val < (int64_t)len;
+    }
+    if (idx->kind == EX_IDENT && idx->u.ident.resolved_kind == 0) {
+        const VlLoopRange *lr = find_loop_range(idx->u.ident.name);
+        return lr && lr->lo >= 0 && lr->hi <= (int64_t)len;
+    }
+    if (idx->kind == EX_BINARY && (idx->u.binary.op == TK_PLUS || idx->u.binary.op == TK_MINUS)) {
+        const VlExpr *l = idx->u.binary.lhs, *r = idx->u.binary.rhs;
+        int64_t off = 0;
+        const VlExpr *var = NULL;
+        if (l->kind == EX_IDENT && l->u.ident.resolved_kind == 0 && r->kind == EX_INT) {
+            var = l;
+            off = (idx->u.binary.op == TK_PLUS) ? r->u.i_val : -r->u.i_val;
+        } else if (idx->u.binary.op == TK_PLUS && r->kind == EX_IDENT && r->u.ident.resolved_kind == 0 && l->kind == EX_INT) {
+            var = r;
+            off = l->u.i_val;
+        }
+        if (var) {
+            const VlLoopRange *lr = find_loop_range(var->u.ident.name);
+            return lr && (lr->lo + off) >= 0 && (lr->hi + off) <= (int64_t)len;
+        }
+    }
+    return false;
+}
+
 static void emit_c_cond(FILE *f, const VlProgram *prog, const VlExpr *e) {
     if (e && e->kind == EX_BINARY && (e->u.binary.op == TK_EQEQ || e->u.binary.op == TK_NEQ) &&
         e->u.binary.lhs->type.kind != TY_STRING &&
@@ -298,16 +350,29 @@ static void emit_c_expr(FILE *f, const VlProgram *prog, const VlExpr *e) {
             return;
         case EX_CALL: {
             const char *fn = e->u.call.callee;
+            bool ptr_str = false;
             if (e->u.call.builtin_id >= 0) {
                 if (strcmp(fn, "fmt") == 0) {
                     emit_fmt_call(f, prog, e);
                     return;
                 }
-                if (strcmp(fn, "vec2") == 0) fputs("vl_vec2_make", f);
+                if ((strcmp(fn, "str_len") == 0 || strcmp(fn, "str_byte") == 0) &&
+                    e->u.call.arg_count >= 1 &&
+                    e->u.call.args[0]->is_lvalue && e->u.call.args[0]->type.kind == TY_STRING) {
+                    fprintf(f, "vl_%s_p", fn);
+                    ptr_str = true;
+                } else if ((strcmp(fn, "str_eq") == 0 || strcmp(fn, "str_levenshtein") == 0) &&
+                           e->u.call.arg_count == 2 &&
+                           e->u.call.args[0]->is_lvalue && e->u.call.args[0]->type.kind == TY_STRING &&
+                           e->u.call.args[1]->is_lvalue && e->u.call.args[1]->type.kind == TY_STRING) {
+                    fprintf(f, "vl_%s_p", fn);
+                    ptr_str = true;
+                } else if (strcmp(fn, "vec2") == 0) fputs("vl_vec2_make", f);
                 else if (strcmp(fn, "vec3") == 0) fputs("vl_vec3_make", f);
                 else if (strcmp(fn, "vec4") == 0) fputs("vl_vec4_make", f);
                 else if (strcmp(fn, "abs") == 0) fputs(e->type.kind == TY_INT ? "vl_iabs" : "vl_abs", f);
                 else if (strcmp(fn, "min") == 0) fputs(e->type.kind == TY_INT ? "vl_imin" : "vl_min", f);
+                else if (strcmp(fn, "min3") == 0) fputs("vl_imin3", f);
                 else if (strcmp(fn, "max") == 0) fputs(e->type.kind == TY_INT ? "vl_imax" : "vl_max", f);
                 else if (strcmp(fn, "clamp") == 0) fputs(e->type.kind == TY_INT ? "vl_iclamp" : "vl_clamp", f);
                 else if (strcmp(fn, "lerp") == 0) {
@@ -331,7 +396,13 @@ static void emit_c_expr(FILE *f, const VlProgram *prog, const VlExpr *e) {
             fputc('(', f);
             for (int i = 0; i < e->u.call.arg_count; i++) {
                 if (i > 0) fputs(", ", f);
-                emit_c_expr(f, prog, e->u.call.args[i]);
+                if (ptr_str && e->u.call.args[i]->type.kind == TY_STRING) {
+                    fputs("&(", f);
+                    emit_c_expr(f, prog, e->u.call.args[i]);
+                    fputc(')', f);
+                } else {
+                    emit_c_expr(f, prog, e->u.call.args[i]);
+                }
             }
             fputc(')', f);
             return;
@@ -339,7 +410,8 @@ static void emit_c_expr(FILE *f, const VlProgram *prog, const VlExpr *e) {
         case EX_INDEX:
             emit_c_expr(f, prog, e->u.index.base);
             fputc('[', f);
-            if (e->u.index.base->type.kind == TY_ARRAY && e->u.index.base->type.array_len > 0) {
+            if (e->u.index.base->type.kind == TY_ARRAY && e->u.index.base->type.array_len > 0 &&
+                !expr_proven_in_range(e->u.index.index, e->u.index.base->type.array_len)) {
                 fprintf(f, "vl_idx((int)(");
                 emit_c_expr(f, prog, e->u.index.index);
                 fprintf(f, "), %d)", e->u.index.base->type.array_len);
@@ -389,11 +461,14 @@ static void indent(FILE *f, int d) {
 static void emit_c_stmt(FILE *f, const VlProgram *prog, const VlStmt *st, int d) {
     if (!st) return;
     switch (st->kind) {
-        case ST_BLOCK:
+        case ST_BLOCK: {
+            int saved_rng = g_loop_range_depth;
             indent(f, d); fputs("{\n", f);
             for (int i = 0; i < st->u.block.count; i++) emit_c_stmt(f, prog, st->u.block.items[i], d + 1);
             indent(f, d); fputs("}\n", f);
+            g_loop_range_depth = saved_rng;
             return;
+        }
         case ST_LET: {
             char vn[160];
             snprintf(vn, sizeof(vn), "v_%s", st->u.let_s.name);
@@ -407,6 +482,7 @@ static void emit_c_stmt(FILE *f, const VlProgram *prog, const VlStmt *st, int d)
                 fputs(" = {0};\n", f);
             }
             fprintf(f, "%*s(void)%s;\n", d * 4, "", vn);
+            push_loop_range(st->u.let_s.name, 0, -1);
             return;
         }
         case ST_ASSIGN: {
@@ -471,15 +547,24 @@ static void emit_c_stmt(FILE *f, const VlProgram *prog, const VlStmt *st, int d)
             fputs(")\n", f);
             emit_c_stmt(f, prog, st->u.while_s.body, d);
             return;
-        case ST_FOR_RANGE:
+        case ST_FOR_RANGE: {
+            int saved_rng = g_loop_range_depth;
             indent(f, d);
             fprintf(f, "for (int v_%s = ", st->u.for_s.var_name);
             emit_c_expr(f, prog, st->u.for_s.start_e);
             fprintf(f, ", _end_%d = ", st->line);
             emit_c_expr(f, prog, st->u.for_s.end_e);
             fprintf(f, "; v_%s < _end_%d; v_%s++)\n", st->u.for_s.var_name, st->line, st->u.for_s.var_name);
+            if (st->u.for_s.start_e->kind == EX_INT && st->u.for_s.end_e->kind == EX_INT &&
+                st->u.for_s.start_e->u.i_val >= 0 && st->u.for_s.end_e->u.i_val >= st->u.for_s.start_e->u.i_val) {
+                push_loop_range(st->u.for_s.var_name, st->u.for_s.start_e->u.i_val, st->u.for_s.end_e->u.i_val);
+            } else {
+                push_loop_range(st->u.for_s.var_name, 0, -1);
+            }
             emit_c_stmt(f, prog, st->u.for_s.body, d);
+            g_loop_range_depth = saved_rng;
             return;
+        }
         case ST_BREAK:
             indent(f, d); fputs("break;\n", f); return;
         case ST_CONTINUE:
@@ -642,6 +727,7 @@ static void emit_ui_nodes_c(FILE *f, const VlProgram *prog, VlUiNodeAst *const *
 }
 
 bool vl_codegen_c(const VlProgram *prog, const char *out_h_path) {
+    g_loop_range_depth = 0;
     FILE *f = fopen(out_h_path, "wb");
     if (!f) {
         fprintf(stderr, "veloc: cannot write '%s'\n", out_h_path);
@@ -735,6 +821,7 @@ bool vl_codegen_c(const VlProgram *prog, const char *out_h_path) {
     /* Forward declarations of user functions */
     for (int i = 0; i < prog->func_count; i++) {
         const VlFuncDecl *fn = &prog->funcs[i];
+        fputs("static inline ", f);
         emit_c_type_base(f, &fn->ret_type);
         fprintf(f, " vlfn_%s(", fn->name);
         if (fn->param_count == 0) fputs("void", f);
@@ -751,6 +838,7 @@ bool vl_codegen_c(const VlProgram *prog, const char *out_h_path) {
     /* User function definitions */
     for (int i = 0; i < prog->func_count; i++) {
         const VlFuncDecl *fn = &prog->funcs[i];
+        fputs("static inline ", f);
         emit_c_type_base(f, &fn->ret_type);
         fprintf(f, " vlfn_%s(", fn->name);
         if (fn->param_count == 0) fputs("void", f);

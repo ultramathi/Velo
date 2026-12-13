@@ -144,9 +144,9 @@ UI trees support inline `if cond { ... } else { ... }` and `for i in start..end 
 | Category | Builtins |
 | :--- | :--- |
 | **Constructors** | `vec2(x, y)`, `vec3(x, y, z)`, `vec4(x, y, z, w)`, `rgb(r, g, b)`, `rgba(r, g, b, a)`, `primitive("cube"\|"plane"\|"sphere"\|"cylinder")` |
-| **Math & Casts** | `sin(x)`, `cos(x)`, `tan(x)`, `atan2(y, x)`, `sqrt(x)`, `pow(a, b)`, `floor(x)`, `ceil(x)`, `abs(x)`, `min(a, b)`, `max(a, b)`, `clamp(v, lo, hi)`, `lerp(a, b, t)`, `to_int(v)`, `to_float(v)` |
+| **Math & Bitwise** | `sin(x)`, `cos(x)`, `tan(x)`, `atan2(y, x)`, `sqrt(x)`, `pow(a, b)`, `floor(x)`, `ceil(x)`, `abs(x)`, `min(a, b)`, `min3(a, b, c)`, `max(a, b)`, `clamp(v, lo, hi)`, `lerp(a, b, t)`, `to_int(v)`, `to_float(v)`, `band(a, b)`, `bor(a, b)`, `bxor(a, b)`, `bnot(a)`, `shl(a, n)`, `shr(a, n)`, `popcount(a)` |
 | **Vectors & Physics** | `dot(a, b)`, `cross(a, b)`, `length(v)`, `normalize(v)`, `aabb_overlap(c1, h1, c2, h2)`, `sphere_overlap(c1, r1, c2, r2)`, `ray_plane_hit(sx, sy, y_plane)` |
-| **RNG & Strings** | `srand(seed)`, `rand()`, `rand_range(lo, hi)`, `rand_int(lo, hi)`, `fmt(pattern, ...)`, `str_len(s)`, `str_eq(a, b)`, `str_concat(a, b)` |
+| **RNG & Strings** | `srand(seed)`, `rand()`, `rand_range(lo, hi)`, `rand_int(lo, hi)`, `fmt(pattern, ...)`, `str_len(s)`, `str_eq(a, b)`, `str_concat(a, b)`, `str_byte(s, i)`, `str_levenshtein(a, b)` |
 | **3D Scene** | `scene_clear(col)`, `scene_camera(eye, target, fov)`, `scene_sun(pos, target, col, ortho)`, `scene_fill(dir, col)`, `scene_ambient(col)`, `draw_mesh(m, pos, rot, scale, tint)` |
 | **2D Canvas** | `canvas_rect(x, y, w, h, col)`, `canvas_circle(x, y, r, col)`, `canvas_line(x1, y1, x2, y2, thickness, col)`, `canvas_text(txt, x, y, size, col)` |
 | **Platform & I/O** | `audio_beep(freq, dur)`, `audio_sfx(name)`, `store_set_str(k, v)`, `store_get_str(k, def)`, `store_set_int(k, v)`, `store_get_int(k, def)`, `http_get(url)`, `haptic_tap()`, `time_now()`, `screen_width()`, `screen_height()`, `log_info(msg)` |

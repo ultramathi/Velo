@@ -198,6 +198,28 @@ static void check_builtin_call(Sema *s, VlExpr *e) {
         e->type.kind = (args[0]->type.kind == TY_FLOAT || args[1]->type.kind == TY_FLOAT) ? TY_FLOAT : TY_INT;
         return;
     }
+    if (strcmp(fn, "min3") == 0) {
+        REQ_ARGC(3); REQ_ARG_TY(0, TY_INT); REQ_ARG_TY(1, TY_INT); REQ_ARG_TY(2, TY_INT);
+        if (args[0]->type.kind != TY_INT || args[1]->type.kind != TY_INT || args[2]->type.kind != TY_INT) {
+            s_err(s, e->line, e->col, "'min3' expects int arguments"); return;
+        }
+        e->u.call.builtin_id = 18; e->type = (VlType){.kind = TY_INT}; return;
+    }
+    if (strcmp(fn, "band") == 0 || strcmp(fn, "bor") == 0 || strcmp(fn, "bxor") == 0 ||
+        strcmp(fn, "shl") == 0 || strcmp(fn, "shr") == 0) {
+        REQ_ARGC(2);
+        if (args[0]->type.kind != TY_INT || args[1]->type.kind != TY_INT) {
+            s_err(s, e->line, e->col, "'%s' expects int arguments", fn); return;
+        }
+        e->u.call.builtin_id = 19; e->type = (VlType){.kind = TY_INT}; return;
+    }
+    if (strcmp(fn, "bnot") == 0 || strcmp(fn, "popcount") == 0) {
+        REQ_ARGC(1);
+        if (args[0]->type.kind != TY_INT) {
+            s_err(s, e->line, e->col, "'%s' expects int argument", fn); return;
+        }
+        e->u.call.builtin_id = 19; e->type = (VlType){.kind = TY_INT}; return;
+    }
     if (strcmp(fn, "clamp") == 0) {
         REQ_ARGC(3);
         if (!is_numeric(&args[0]->type) || !is_numeric(&args[1]->type) || !is_numeric(&args[2]->type)) {
@@ -297,6 +319,15 @@ static void check_builtin_call(Sema *s, VlExpr *e) {
     if (strcmp(fn, "str_concat") == 0) {
         REQ_ARGC(2); REQ_ARG_TY(0, TY_STRING); REQ_ARG_TY(1, TY_STRING);
         e->u.call.builtin_id = 53; e->type = (VlType){.kind = TY_STRING}; return;
+    }
+    if (strcmp(fn, "str_byte") == 0) {
+        REQ_ARGC(2); REQ_ARG_TY(0, TY_STRING);
+        if (args[1]->type.kind != TY_INT) { s_err(s, args[1]->line, args[1]->col, "'str_byte' index expects int"); return; }
+        e->u.call.builtin_id = 54; e->type = (VlType){.kind = TY_INT}; return;
+    }
+    if (strcmp(fn, "str_levenshtein") == 0) {
+        REQ_ARGC(2); REQ_ARG_TY(0, TY_STRING); REQ_ARG_TY(1, TY_STRING);
+        e->u.call.builtin_id = 55; e->type = (VlType){.kind = TY_INT}; return;
     }
     if (strcmp(fn, "scene_clear") == 0) {
         REQ_ARGC(1); REQ_ARG_TY(0, TY_COLOR); s->prog->uses_3d = true;

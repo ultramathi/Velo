@@ -738,12 +738,52 @@ static int cmd_headless(const char *velo_root, const VlProgram *prog, int frames
 
     int rc = 1;
     const char *cc_argv[] = {
-        "cc", "-O2", "-Wall", "-Wextra", "-Werror", "-std=c11",
+        "cc", "-O3", "-Wall", "-Wextra", "-Werror", "-std=c11",
         "-I", tmp_dir, "-I", inc_rt, main_c, "-lm", "-o", bin_p, NULL
     };
     if (vl_exec_argv(cc_argv, NULL) == 0) {
         const char *run_argv[] = { bin_p, NULL };
         if (vl_exec_argv(run_argv, NULL) == 0) rc = 0;
+    }
+    vl_rm_rf(tmp_dir);
+    return rc;
+}
+
+static int cmd_build_cli(const char *velo_root, const VlProgram *prog, const char *velo_path, const char *out_dir) {
+    ensure_dir_p(out_dir);
+    char stem[128];
+    vl_sanitize_stem(velo_path, stem, sizeof(stem));
+
+    char tmp_dir[PATH_MAX];
+    if (!vl_make_temp_dir("vl_cli", tmp_dir, sizeof(tmp_dir))) return 1;
+
+    char hdr[PATH_MAX], main_c[PATH_MAX], bin_p[PATH_MAX], inc_rt[PATH_MAX];
+    snprintf(hdr, sizeof(hdr), "%s/vl_user_app.h", tmp_dir);
+    snprintf(main_c, sizeof(main_c), "%s/vl_cli_main.c", tmp_dir);
+    snprintf(bin_p, sizeof(bin_p), "%s/%s", out_dir, stem);
+    snprintf(inc_rt, sizeof(inc_rt), "%s/runtime", velo_root);
+
+    if (!vl_codegen_c(prog, hdr)) { vl_rm_rf(tmp_dir); return 1; }
+
+    FILE *mf = fopen(main_c, "wb");
+    if (!mf) { vl_rm_rf(tmp_dir); return 1; }
+    fprintf(mf,
+            "#define VELO_HEADLESS 1\n"
+            "#include \"vl_user_app.h\"\n\n"
+            "int main(void) {\n"
+            "    vl_app_init();\n"
+            "    return 0;\n"
+            "}\n");
+    fclose(mf);
+
+    int rc = 1;
+    const char *cc_argv[] = {
+        "cc", "-O3", "-Wall", "-Wextra", "-Werror", "-std=c11",
+        "-I", tmp_dir, "-I", inc_rt, main_c, "-lm", "-o", bin_p, NULL
+    };
+    if (vl_exec_argv(cc_argv, NULL) == 0) {
+        rc = 0;
+        printf("veloc: built native CLI -> %s\n", bin_p);
     }
     vl_rm_rf(tmp_dir);
     return rc;
@@ -757,7 +797,7 @@ static void print_usage(void) {
             "  veloc new <dir> [--template app|game3d|game2d]\n"
             "  veloc check <file.velo>\n"
             "  veloc emit <file.velo> -o <out.h>\n"
-            "  veloc build <file.velo> --target <web|macos|ios|android> [-o <out_dir>]\n"
+            "  veloc build <file.velo> --target <web|macos|ios|android|cli> [-o <out_dir>]\n"
             "  veloc run <file.velo> --headless [--frames N]\n"
             "  veloc test\n");
 }
@@ -769,7 +809,7 @@ int main(int argc, char **argv) {
     find_velo_root(argv[0], velo_root, sizeof(velo_root));
 
     if (strcmp(cmd, "version") == 0 || strcmp(cmd, "--version") == 0) {
-        printf("Velo 1.0.0 (targets: macos, ios, android, web, headless)\n");
+        printf("Velo 1.0.0 (targets: macos, ios, android, web, cli, headless)\n");
         return 0;
     }
 
@@ -847,7 +887,7 @@ int main(int argc, char **argv) {
             if (strcmp(argv[i], "--target") == 0) target = argv[i + 1];
             else if (strcmp(argv[i], "-o") == 0) out_dir = argv[i + 1];
         }
-        if (!target) { fprintf(stderr, "veloc: --target <web|macos|ios|android> required\n"); rc = 1; }
+        if (!target) { fprintf(stderr, "veloc: --target <web|macos|ios|android|cli> required\n"); rc = 1; }
         else if (strcmp(target, "web") == 0) {
             char dir_buf[PATH_MAX];
             snprintf(dir_buf, sizeof(dir_buf), "%s", out_dir ? out_dir : "./dist_web");
@@ -858,12 +898,14 @@ int main(int argc, char **argv) {
             if (rc == 0) printf("veloc: built standalone web app -> %s\n", html_p);
         } else if (strcmp(target, "macos") == 0) {
             rc = cmd_build_macos(velo_root, &prog, velo_path, out_dir ? out_dir : "./dist_macos", NULL, 0);
+        } else if (strcmp(target, "cli") == 0) {
+            rc = cmd_build_cli(velo_root, &prog, velo_path, out_dir ? out_dir : "./dist_cli");
         } else if (strcmp(target, "android") == 0) {
             rc = cmd_build_android(velo_root, &prog, velo_path, out_dir ? out_dir : "./dist_android");
         } else if (strcmp(target, "ios") == 0) {
             rc = cmd_build_ios(velo_root, &prog, velo_path, out_dir ? out_dir : "./dist_ios");
         } else {
-            fprintf(stderr, "veloc: unknown target '%s' (expected web|macos|ios|android)\n", target);
+            fprintf(stderr, "veloc: unknown target '%s' (expected web|macos|ios|android|cli)\n", target);
             rc = 1;
         }
     } else {

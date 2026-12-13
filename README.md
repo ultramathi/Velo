@@ -21,7 +21,16 @@ Benchmarked on physical hardware (**iPhone 14** Apple A15 & **Lenovo Tab TB336FU
 | — | Godot 4.7 | 56.4 | 63.1 | 49.7 | 587.2 MB |
 | — | Bevy 0.18 | 36.0 | 41.6 | 30.5 | 1,568.5 MB |
 
-On **iPhone 14 MustangBench (2.25M tris)**, Velo locks `60.10 FPS` (`59.75 FPS` 1% low) at just **`9.93%` single-core CPU** and **`114.39 MB` peak RAM** (`Nominal` thermals). See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) and **[ultramathi/GameBench](https://github.com/ultramathi/GameBench)** for the full 26-engine dataset.
+On **iPhone 14 MustangBench (2.25M tris)**, Velo locks `60.10 FPS` (`59.75 FPS` 1% low) at just **`9.93%` single-core CPU** and **`114.39 MB` peak RAM** (`Nominal` thermals).
+
+On **Levenshtein Distance CPU Benchmarks (`256,000` string pairs, identical checksum `2384000`)**, Velo compiles with zero-copy strings, compile-time loop bounds elision, `min3`, and 32/64-bit Myers bit-parallel builtins via `--target cli`:
+- **Velo pure `.velo` Myers-32:** **`6.90 ms`** (`342×` faster than Python, **`2.4×` faster than raw C `-O3` scalar DP**)
+- **Velo stdlib `str_levenshtein` (64-bit Myers):** **`9.69 ms`** (`244×` faster than Python)
+- **Raw C (`clang -O3`) Scalar DP:** `16.80 ms`
+- **Velo pure `.velo` Scalar DP:** `26.02 ms` (`2.3×` faster than Node.js V8 `60.71 ms`)
+- **Python 3 Scalar DP:** `2,364.22 ms`
+
+See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) and **[ultramathi/GameBench](https://github.com/ultramathi/GameBench)** for full details.
 
 ---
 

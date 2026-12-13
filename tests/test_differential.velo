@@ -71,9 +71,21 @@ on init {
     store_set_int("diff_k", 4242)
     let kv = store_get_int("diff_k", -1)
 
+    let sa = "kitten"
+    let sb = "sitting"
+    let ld = str_levenshtein(sa, sb)
+    let b0 = str_byte(sa, 0)
+    let bw = band(bor(shl(1, 5), 3), bxor(255, 1))
+    let pcnt = popcount(bw)
+    let m3 = min3(9, 3, 5)
+    let nmask = band(bnot(1), 15)
+    let rshift = shr(-1, 24)
+    let range_chk = arr[0] + arr[3]
+
     log_info(fmt("DIFF:init fib={} c1={} c2={} rng=({},{},{})", f10, c1, c2, r1, r2, r3))
     log_info(fmt("DIFF:arr lo={} hi={} kv={} ov=({},{},{})", clamp_lo, clamp_hi, kv, hit_a, miss_a, hit_s))
     log_info(fmt("DIFF:vec m={} d={:.2f} l={:.2f}", vmul, vdot, vlen))
+    log_info(fmt("DIFF:str lev={} b0={} bw={} p={} m3={} nm={} rs={} rc={}", ld, b0, bw, pcnt, m3, nmask, rshift, range_chk))
 }
 
 on update(dt: float) {
