@@ -6,7 +6,7 @@ Velo compiles without `node_modules`, Rust/Cargo, Gradle, or CocoaPods:
 - **macOS (`--target macos`)**: Standalone native Mach-O binary using **Metal** + **CoreGraphics/CoreText** + **CoreAudio**
 - **iOS (`--target ios`)**: Signed `.app` bundle using **Metal** (`MTLStorageModeMemoryless` depth) + **UIKit/CoreText** + `UISceneDelegate`
 - **Android (`--target android`)**: Signed `.apk` (~48–52 KB) using **Vulkan 1.1 TBDR** (`D16_UNORM` transient depth) + JNI **Canvas** + `AudioTrack` — zero Gradle
-- **Web (`--target web`)**: Single-file standalone `index.html` (~31–38 KB) using **WebGL2** + **Flexbox DOM** + **WebAudio** + `localStorage` + `fetch()`
+- **Web (`--target web`)**: Single-file standalone `index.html` using **WebGL2** + **Flexbox DOM** + **WebAudio** + `localStorage` + `fetch()`
 - **Headless (`--headless`)**: Pure C11 simulation binary verified with `-Wall -Wextra -Werror -std=c11`
 
 ---
@@ -152,6 +152,14 @@ UI trees support inline `if cond { ... } else { ... }` and `for i in start..end 
 | **Platform & I/O** | `audio_beep(freq, dur)`, `audio_sfx(name)`, `store_set_str(k, v)`, `store_get_str(k, def)`, `store_set_int(k, v)`, `store_get_int(k, def)`, `http_get(url)`, `haptic_tap()`, `time_now()`, `screen_width()`, `screen_height()`, `log_info(msg)` |
 
 Note: `fmt` supports `{}` for `int`, `float`, `bool`, `string`, `vec2`, `vec3`, as well as precision specifiers like `{:.0f}` or `{:.2f}`.
+
+### WebGL2 lighting and repeated meshes
+
+The web target uses the scene lights from the 3D API. The sun shines from `pos` toward `target`. Its `ortho` argument sets the half-width of the square shadow projection in world units. Keep it close to the area where shadows matter to make good use of the 1024 × 1024 depth map. Fill and ambient light illuminate surfaces in shadow.
+
+Consecutive calls to `draw_mesh` with the same mesh share a draw for up to 32 instances per pass. Transforms and tints can differ. Velo keeps submission order. [Coin Trail](../examples/coin_trail.velo) groups the rims, faces and symbols of its pickups by mesh. Tap the scene or use the button to switch between trail and first-person views.
+
+![Coin Trail in WebKit with the original renderer on the left and the lit, capped cylinders and shadows on the right](coin-trail.png)
 
 ---
 

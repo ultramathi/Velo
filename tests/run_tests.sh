@@ -59,9 +59,9 @@ for tmpl in app game3d game2d; do
     rm -rf "/tmp/velo_scaffold_$tmpl"
 done
 
-echo "[8/15] Testing 3 showcase apps (check, headless, web, macOS native build)..."
+echo "[8/15] Testing 4 showcase apps (check, headless, web, macOS native build)..."
 mkdir -p /tmp/velo_test_macos
-for app in taskflow neon_dodge_3d synth_calc; do
+for app in taskflow neon_dodge_3d synth_calc coin_trail; do
     $VELOC check "examples/${app}.velo"
     $VELOC run "examples/${app}.velo" --headless --frames 10 >/dev/null
     rm -rf "/tmp/velo_test_web_${app}"
