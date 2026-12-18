@@ -67,6 +67,10 @@ make
 VELO_IOS_TEAM=<YOUR_APPLE_TEAM_ID> ./bin/veloc build examples/taskflow.velo --target ios -o dist/ios
 ```
 
+Try [Coin Trail](examples/coin_trail.velo) with `./bin/veloc build examples/coin_trail.velo --target web -o dist/coins`. Open `dist/coins/index.html` and switch cameras to inspect the [lighting and instanced meshes](docs/LANGUAGE.md#webgl2-lighting-and-repeated-meshes).
+
+On macOS with WebGL2 available, run `swift tests/webgl_smoke.swift dist/web/index.html` against the Neon Dodge build from step 4. This checks rendered pixels and draw batches in WebKit.
+
 Run the 15-stage compiler, sanitizer (ASan + UBSan), fuzzer (300 cases), C-vs-JS differential, and runtime unit test suite:
 
 ```sh
