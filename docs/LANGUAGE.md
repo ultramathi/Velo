@@ -94,6 +94,33 @@ ui {
 
 ---
 
+### Strings and indexing
+
+Native and web string operations use UTF-8 bytes. For `"தமிழ்"`, `str_len` returns 15 and `str_byte(s, 0)` returns 224. `str_byte` returns zero outside the string. Edit distance counts byte edits. For user-facing character counts, use an appropriate Unicode segmentation library in the host.
+
+A string value holds up to **511 UTF-8 bytes**. Values are copied into native state and UI nodes. A longer string literal, concatenation or formatted result reports an error and yields an empty string. This avoids silently keeping a partial character. Rebuild generated headers and native hosts together after updating.
+
+Array indices must satisfy `0 <= index && index < length`. Out-of-range reads and writes terminate the native program with an error or throw a JavaScript `RangeError`. For deliberate edge selection use `items[clamp(index, 0, 3)]` on a four-element array.
+
+### Static GLB meshes
+
+```velo
+app "Viewer" { id: "org.example.viewer", assets: "models" }
+mesh part = glb("part.glb")
+```
+
+Resolve `models/part.glb` relative to the directory containing the source file. The default asset folder is `assets`. The compiler reads the model during `check`, `emit` and `build` and embeds object-space geometry directly in generated native headers and web output. Missing or unsupported files fail the build. Use `draw_mesh` for placement, scale and tint.
+
+- Use GLB 2.0 with one mesh, one embedded buffer and triangle primitives. Unsigned 8/16/32-bit indices or unindexed triangles work. Supply float VEC3 positions. Float normals and float VEC2 texture coordinates are optional. The importer computes missing normals.
+- Bake transforms into the mesh before export. This path imports geometry only. It does not apply node transforms, animation, skinning, materials or textures. Export uncompressed geometry without sparse accessors or required extensions.
+- Limits are 32 MiB per file and 64 mesh declarations, one million imported vertices and three million imported indices per app.
+
+### Toolchain settings
+
+Set `CC` to a compiler executable for CLI and headless builds. Set `VELO_ROOT` to the checkout when running a copied compiler outside the project.
+
+Android builds use `ANDROID_HOME` or `ANDROID_SDK_ROOT`, with defaults of `~/Android/Sdk` on Linux and `~/Library/Android/sdk` on macOS. Set `ANDROID_NDK_HOME` or `ANDROID_NDK_ROOT` for a standalone NDK. The default SDK components are NDK 28.2.13676358, build tools 36.0.0 and platform 35. Override those with `VELO_NDK_VERSION`, `VELO_BUILD_TOOLS` and `VELO_ANDROID_API`. The native target remains arm64 API 29.
+
 ## 3. Lifecycle & Input Hooks
 
 | Hook Signature | Triggered When |

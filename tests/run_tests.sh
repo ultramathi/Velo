@@ -152,7 +152,7 @@ echo "[12/15] Running AddressSanitizer + UndefinedBehaviorSanitizer checks on ve
 cc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -std=c11 -Icompiler \
     compiler/velo_lexer.c compiler/velo_parser.c compiler/velo_sema.c \
     compiler/velo_codegen_c.c compiler/velo_codegen_js.c \
-    compiler/velo_legacy.c compiler/velo_cli.c -o /tmp/veloc_asan
+    compiler/velo_legacy.c compiler/velo_cli.c compiler/velo_mesh.c runtime/cJSON.c -lm -o /tmp/veloc_asan
 /tmp/veloc_asan check tests/test_lang.velo
 /tmp/veloc_asan emit app/log_cutter.velo -o /tmp/vl_asan_leg.h
 /tmp/veloc_asan emit tests/test_lang.velo -o /tmp/vl_user_app_asan.h
@@ -183,6 +183,9 @@ node tests/run_js_diff.mjs /tmp/velo_diff_web/index.html 5 > /tmp/velo_diff_js.t
 test -s /tmp/velo_diff_c.txt
 diff -u /tmp/velo_diff_c.txt /tmp/velo_diff_js.txt
 rm -rf /tmp/velo_diff_web /tmp/velo_diff_c.txt /tmp/velo_diff_js.txt
+
+VELO_ROOT="$PWD" TEST_VELOC=/tmp/veloc_asan python3 tests/test_targets.py
+bash benchmarks/compare.sh
 
 echo "[14/15] Running negative diagnostics suite (tests/neg/*.velo) under ASan+UBSan..."
 NEG_CNT=0

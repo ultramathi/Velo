@@ -1,3 +1,6 @@
+#if defined(__linux__) && !defined(_DEFAULT_SOURCE)
+#define _DEFAULT_SOURCE 1
+#endif
 /*
  * velo_cli.c — Unified Hardened CLI Driver for Velo 1.0 & Legacy TimberBench Compatibility
  */
@@ -15,6 +18,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "velo_android.h"
 
 #define VL_MAX_SRC_BYTES (32u * 1024u * 1024u)
 
@@ -154,8 +158,17 @@ static void vl_fprint_xml_esc(FILE *f, const char *s) {
     }
 }
 
+static const char *host_cc(void) {
+    const char *cc = getenv("CC");
+    return cc && *cc ? cc : "cc";
+}
+
 static void find_velo_root(const char *argv0, char *out, size_t cap) {
     char bin_abs[PATH_MAX];
+#ifdef __linux__
+    // argv[0] can be a bare command name when invoked through PATH.
+    if (argv0 && !strchr(argv0, '/')) argv0 = "/proc/self/exe";
+#endif
     if (argv0 && realpath(argv0, bin_abs)) {
         char *slash = strrchr(bin_abs, '/');
         if (slash) {
@@ -332,7 +345,7 @@ static bool compile_v1_frontend(VlArena *arena, const char *path, const char *sr
     if (!vl_lex_all(arena, path, src, &toks, &tok_cnt)) return false;
     if (!vl_parse_program(arena, path, toks, tok_cnt, prog)) return false;
     if (!vl_sema_check(arena, prog)) return false;
-    return true;
+    return vl_import_meshes(arena, prog);
 }
 
 static int cmd_build_macos(const char *velo_root, const VlProgram *prog, const char *velo_path,
@@ -360,17 +373,12 @@ static int cmd_build_macos(const char *velo_root, const VlProgram *prog, const c
     return rc == 0 ? 0 : 1;
 }
 
-static int ensure_v1_spirv_header(const char *velo_root) {
+static int ensure_v1_spirv_header(const char *velo_root, const char *glslc) {
     char out_h[PATH_MAX], gen_dir[PATH_MAX], spv_tmp_dir[PATH_MAX];
     snprintf(gen_dir, sizeof(gen_dir), "%s/gen", velo_root);
     snprintf(out_h, sizeof(out_h), "%s/vl_v1_shaders_spv.h", gen_dir);
     ensure_dir_p(gen_dir);
     if (!vl_make_temp_dir("vl_spv", spv_tmp_dir, sizeof(spv_tmp_dir))) return 1;
-
-    const char *home = getenv("HOME");
-    if (!home) { vl_rm_rf(spv_tmp_dir); return 1; }
-    char glslc[PATH_MAX];
-    snprintf(glslc, sizeof(glslc), "%s/Library/Android/sdk/ndk/28.2.13676358/shader-tools/darwin-x86_64/glslc", home);
 
     const char *names[4] = { "u_shadow.vert", "u_shadow.frag", "u_pbr.vert", "u_pbr.frag" };
     const char *vars[4]  = { "VL_V1_SPV_SHADOW_VERT", "VL_V1_SPV_SHADOW_FRAG", "VL_V1_SPV_PBR_VERT", "VL_V1_SPV_PBR_FRAG" };
@@ -416,7 +424,9 @@ static int cmd_build_android(const char *velo_root, const VlProgram *prog, const
     }
     const char *home = getenv("HOME");
     if (!home) { fprintf(stderr, "veloc: HOME not set\n"); return 1; }
-    if (ensure_v1_spirv_header(velo_root) != 0) {
+    VlAndroidPaths paths;
+    if (!vl_android_paths(&paths, home)) return 1;
+    if (ensure_v1_spirv_header(velo_root, paths.glslc) != 0) {
         fprintf(stderr, "veloc: failed compiling Vulkan SPIR-V shaders\n");
         return 1;
     }
@@ -469,11 +479,9 @@ static int cmd_build_android(const char *velo_root, const VlProgram *prog, const
             "</manifest>\n");
     fclose(mfp);
 
-    char bt[512], plat[512], clang[512], sysroot[512], sys_arg[600], apk_out[PATH_MAX];
-    snprintf(bt, sizeof(bt), "%s/Library/Android/sdk/build-tools/36.0.0", home);
-    snprintf(plat, sizeof(plat), "%s/Library/Android/sdk/platforms/android-35/android.jar", home);
-    snprintf(clang, sizeof(clang), "%s/Library/Android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android29-clang", home);
-    snprintf(sysroot, sizeof(sysroot), "%s/Library/Android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/sysroot", home);
+    const char *bt = paths.tools, *plat = paths.platform, *clang = paths.clang;
+    const char *sysroot = paths.sysroot;
+    char sys_arg[600], apk_out[PATH_MAX];
     snprintf(sys_arg, sizeof(sys_arg), "--sysroot=%s", sysroot);
     snprintf(apk_out, sizeof(apk_out), "%s/%s.apk", out_abs, stem);
 
@@ -738,7 +746,7 @@ static int cmd_headless(const char *velo_root, const VlProgram *prog, int frames
 
     int rc = 1;
     const char *cc_argv[] = {
-        "cc", "-O3", "-Wall", "-Wextra", "-Werror", "-std=c11",
+        host_cc(), "-O3", "-Wall", "-Wextra", "-Werror", "-std=c11",
         "-I", tmp_dir, "-I", inc_rt, main_c, "-lm", "-o", bin_p, NULL
     };
     if (vl_exec_argv(cc_argv, NULL) == 0) {
@@ -778,7 +786,7 @@ static int cmd_build_cli(const char *velo_root, const VlProgram *prog, const cha
 
     int rc = 1;
     const char *cc_argv[] = {
-        "cc", "-O3", "-Wall", "-Wextra", "-Werror", "-std=c11",
+        host_cc(), "-O3", "-Wall", "-Wextra", "-Werror", "-std=c11",
         "-I", tmp_dir, "-I", inc_rt, main_c, "-lm", "-o", bin_p, NULL
     };
     if (vl_exec_argv(cc_argv, NULL) == 0) {

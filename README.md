@@ -23,12 +23,9 @@ Benchmarked on physical hardware (**iPhone 14** Apple A15 & **Lenovo Tab TB336FU
 
 On **iPhone 14 MustangBench (2.25M tris)**, Velo locks `60.10 FPS` (`59.75 FPS` 1% low) at just **`9.93%` single-core CPU** and **`114.39 MB` peak RAM** (`Nominal` thermals).
 
-On **Levenshtein Distance CPU Benchmarks (`256,000` string pairs, identical checksum `2384000`)**, Velo compiles with zero-copy strings, compile-time loop bounds elision, `min3`, and 32/64-bit Myers bit-parallel builtins via `--target cli`:
-- **Velo pure `.velo` Myers-32:** **`6.90 ms`** (`342×` faster than Python, **`2.4×` faster than raw C `-O3` scalar DP**)
-- **Velo stdlib `str_levenshtein` (64-bit Myers):** **`9.69 ms`** (`244×` faster than Python)
-- **Raw C (`clang -O3`) Scalar DP:** `16.80 ms`
-- **Velo pure `.velo` Scalar DP:** `26.02 ms` (`2.3×` faster than Node.js V8 `60.71 ms`)
-- **Python 3 Scalar DP:** `2,364.22 ms`
+The mobile results above use the specialized benchmark renderer. Ordinary Velo apps use the [static mesh importer](docs/LANGUAGE.md#static-glb-meshes) and a separate rendering pipeline.
+
+For a CPU comparison, run `make && bash benchmarks/compare.sh`. The script compares scalar dynamic programming and Myers-32 in both Velo and C on the same 256,000 edit-distance evaluations. Compare each algorithm with its counterpart. Switching algorithms can dominate the timing difference.
 
 See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) and **[ultramathi/GameBench](https://github.com/ultramathi/GameBench)** for full details.
 
@@ -36,9 +33,9 @@ See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) and **[ultramathi/GameBench](https:
 
 ## Why Velo Ships Faster & Smaller
 
-1. **Zero Package Bloat:** Single C11 compiler (`bin/veloc`, ~200 KB) compiles `.velo` straight to static C11 or ES6 Canvas/WebGL2 + native platform shells — **no npm, Cargo, Pods, SPM, or Gradle wrapper**.
+1. **Zero Package Bloat:** Single C11 compiler (`bin/veloc`) compiles `.velo` straight to static C11 or ES6 Canvas/WebGL2 + native platform shells — **no npm, Cargo, Pods, SPM, or Gradle wrapper**.
 2. **Explicit State Machines Everywhere:** Android Vulkan surface/command lifecycle ([`velo_lifecycle.h`](runtime/velo_lifecycle.h)), simulation phase transitions (`VeloBenchPhase` in [`velo_sim.h`](runtime/velo_sim.h)), and per-slot Metal/Vulkan uniform rings prevent dropped inputs and multi-frame UBO races.
-3. **Mobile-First GPU Pipeline ([`velo_glb.h`](runtime/velo_glb.h), [`velo_metal.m`](runtime/velo_metal.m), [`velo_vulkan.c`](runtime/velo_vulkan.c)):**
+3. **Mobile benchmark GPU pipeline ([`velo_glb.h`](runtime/velo_glb.h), [`velo_metal.m`](runtime/velo_metal.m), [`velo_vulkan.c`](runtime/velo_vulkan.c)):**
    - Split position (`12 B`) and attribute (`16 B`) vertex streams + **4-byte 16-bit octahedral normals** (`VeloNormOct`).
    - Lossless position-only 16-bit shadow deduplication ordered with **Tom Forsyth's 32-entry vertex cache optimizer**.
    - **1024x1024 4-tap rotated Poisson hardware-PCF shadows** on both iOS Metal (with Memoryless TBDR Depth) and Android Vulkan 1.1 TBDR (`VK_ATTACHMENT_LOAD_OP_DONT_CARE`, FP16 PBR shaders, CPU-premultiplied `MVP`, lossless normal-cone + frustum cluster culling).

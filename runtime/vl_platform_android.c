@@ -1042,7 +1042,6 @@ static void vl_serialize_paint_list(void) {
         const VlUiPaintCmd *c = &g_an.paint.cmds[i];
         int32_t tlen = (c->kind == VL_PAINT_TEXT) ? (int32_t)strlen(c->text.s) : 0;
         if (tlen < 0) tlen = 0;
-        if (tlen > 255) tlen = 255;
         int32_t padded = (tlen + 3) & ~3;
         size_t need = 44u + (size_t)padded;
         if (off + need > g_an.paint_cap) break;

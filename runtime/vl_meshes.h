@@ -168,9 +168,24 @@ static inline void vl_build_mesh_bank(VlMeshBank *b, const VlMeshSpec *specs, in
             case VL_MESH_PLANE: vl_gen_plane(b); break;
             case VL_MESH_SPHERE: vl_gen_sphere(b); break;
             case VL_MESH_CYLINDER: vl_gen_cylinder(b); break;
-            case VL_MESH_CUBE:
-            case VL_MESH_GLB:
-            default: vl_gen_cube(b); break;
+            case VL_MESH_GLB: {
+                const VlMeshSpec *m = &specs[i];
+                uint32_t base = b->vert_count;
+                if (!m->vertices || !m->indices || !m->index_count || m->index_count % 3) {
+                    fprintf(stderr, "Velo: missing compiled geometry for mesh %d\n", i);
+                    exit(EXIT_FAILURE);
+                }
+                for (uint32_t j = 0; j < m->vertex_count; ++j) {
+                    const float *v = m->vertices + j * 8;
+                    vl_mb_push_vert(b, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+                }
+                for (uint32_t j = 0; j < m->index_count; j += 3) {
+                    const uint32_t *tri = m->indices + j;
+                    vl_mb_push_tri(b, base + tri[0], base + tri[1], base + tri[2]);
+                }
+                break;
+            }
+            case VL_MESH_CUBE: vl_gen_cube(b); break;
         }
         b->ranges[i].index_count = b->index_count - start;
     }

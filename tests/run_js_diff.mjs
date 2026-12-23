@@ -18,6 +18,7 @@ if (!m) {
 const kvMap = new Map();
 const logs = [];
 const sandbox = {
+  TextEncoder,
   Math,
   Number,
   String,

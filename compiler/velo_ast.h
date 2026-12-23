@@ -329,6 +329,9 @@ typedef struct {
     const char *kind; /* "primitive" or "glb" */
     const char *arg;
     int line, col;
+    float *vertices; /* position.xyz, normal.xyz, uv.xy */
+    uint32_t *indices;
+    size_t vertex_count, index_count;
 } VlMeshDecl;
 
 typedef struct {
@@ -439,6 +442,7 @@ static inline void vl_arena_free(VlArena *a) {
 bool vl_lex_all(VlArena *arena, const char *path, const char *src, VlToken **out_toks, int *out_count);
 bool vl_parse_program(VlArena *arena, const char *path, const VlToken *toks, int tok_count, VlProgram *out_prog);
 bool vl_sema_check(VlArena *arena, VlProgram *prog);
+bool vl_import_meshes(VlArena *arena, VlProgram *prog);
 bool vl_codegen_c(const VlProgram *prog, const char *out_h_path);
 bool vl_codegen_js(const VlProgram *prog, const char *out_html_path);
 

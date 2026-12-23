@@ -5,6 +5,8 @@ All benchmarks were measured on physical consumer devices using identical canoni
 - **iOS Device:** iPhone 14 (Apple A15 Bionic, 60 Hz display), profiled via Xcode `xctrace` Power Profiler + Metal GPU counters.
 - **Android Device:** Lenovo Tab TB336FU (Mali-G57, 90 Hz display), profiled via `adb` telemetry (1-core CPU %, peak PSS MB, skin/GPU thermal sensors).
 
+The mobile benchmark uses a dedicated renderer. Standard Velo apps use a separate static geometry path. Workspace size measures files on disk. Engine throughput can exceed the display refresh rate.
+
 ## Ironwood Cross-Platform Top 10 (Combined = 50% Timber + 50% Mustang)
 
 | Rank | Framework | Ironwood Index | Timber Score | Mustang Score | Workspace Footprint |
@@ -36,22 +38,25 @@ See the complete methodology, 26-engine matrices, and 144 device screenshots in 
 
 ---
 
-## CPU & String Scalar/SIMD Benchmark: Levenshtein Distance (`256,000` Pairs)
+## CPU benchmark — Levenshtein distance
 
-Measured apples-to-apples on Apple Silicon (`256,000` edit-distance evaluations across `examples/levenshtein_bench.velo`, every implementation verified to identical distance checksum `2384000`):
-
-| Rank | Implementation | Elapsed Time | Relative Speed vs Python |
-| ---: | :--- | ---: | ---: |
-| **1** | **Velo pure `.velo` Myers-32 (`lev_myers32`)** | **6.90 ms** | **342.6× faster** |
-| **2** | **Velo stdlib `str_levenshtein` (64-bit Myers)** | **9.69 ms** | **244.0× faster** |
-| 3 | Raw C (`clang -O3`, Wagner-Fischer scalar DP) | 16.80 ms | 140.7× faster |
-| 4 | Velo pure `.velo` Scalar DP (`lev_scalar`) | 26.02 ms | 90.9× faster |
-| 5 | Node.js V8 (Scalar DP, warmed TurboFan) | 60.71 ms | 38.9× faster |
-| 6 | Python 3 (Scalar DP) | 2,364.22 ms | 1.0× |
-
-Build & reproduce directly from source:
+Run from the repository root with a single host C compiler for both programs.
 
 ```sh
-./bin/veloc build examples/levenshtein_bench.velo --target cli -o dist/lev && ./dist/lev/levenshtein_bench
+make
+CC=clang bash benchmarks/compare.sh
 ```
 
+[The C controls](../benchmarks/levenshtein.c) and [the Velo example](../examples/levenshtein_bench.velo) use all 256 ordered pairs of the same 16 ASCII words, repeated 1,000 times. Each program checks every unique pair against its scalar implementation before timing. The runner requires a checksum of 2,384,000 for each timed pass.
+
+Compare scalar C with scalar Velo and C Myers-32 with Velo Myers-32. The Velo built-in is an additional result with a separate implementation. Elapsed times measure the loops within each process and exclude startup. For publication, report hardware, compiler version, medians and spread across repeated runs.
+
+### Historical Apple Silicon results
+
+| Algorithm | Velo | C with Clang -O3 |
+| --- | ---: | ---: |
+| Scalar dynamic programming | 26.02 ms | 16.80 ms |
+| Myers-32 | 6.90 ms | No matched measurement |
+| Built-in distance | 9.69 ms | — |
+
+These numbers predate the matched controls and the string capacity change. The earlier 2.4× comparison used two different algorithms and cannot establish a language speedup.
