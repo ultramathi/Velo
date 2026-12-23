@@ -551,11 +551,26 @@ static int cmd_build_android(const char *velo_root, const VlProgram *prog, const
     const char *za_argv[] = { zipalign_bin, "-f", "-p", "4", unaligned, aligned, NULL };
     if (vl_exec_argv(za_argv, NULL) != 0) goto done;
 
+    // Fresh SDK installations may never have run Android Studio or Gradle.
+    // Keep the fallback key inside the private staging directory.
+    if (access(ks_p, F_OK) != 0) {
+        if (errno != ENOENT) { perror(ks_p); goto done; }
+        if (snprintf(ks_p, sizeof(ks_p), "%s/debug.keystore", stage) >= (int)sizeof(ks_p)) goto done;
+        fprintf(stderr, "veloc: using a temporary Android debug key for this build\n");
+        const char *key_argv[] = {
+            "keytool", "-genkeypair", "-keystore", ks_p, "-alias", "androiddebugkey",
+            "-storepass", "android", "-keypass", "android", "-keyalg", "RSA", "-keysize", "2048",
+            "-validity", "10000", "-dname", "CN=Android Debug,O=Android,C=US", "-noprompt", NULL
+        };
+        if (vl_exec_argv(key_argv, NULL) != 0) goto done;
+    }
     const char *as_argv[] = {
         apksigner_bin, "sign", "--ks", ks_p, "--ks-pass", "pass:android",
         "--key-pass", "pass:android", "--out", apk_out, aligned, NULL
     };
-    if (vl_exec_argv(as_argv, NULL) == 0) rc = 0;
+    if (vl_exec_argv(as_argv, NULL) != 0) goto done;
+    const char *verify_argv[] = { apksigner_bin, "verify", apk_out, NULL };
+    if (vl_exec_argv(verify_argv, NULL) == 0) rc = 0;
 
 done:
     vl_rm_rf(stage);

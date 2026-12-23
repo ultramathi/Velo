@@ -121,6 +121,8 @@ Set `CC` to a compiler executable for CLI and headless builds. Set `VELO_ROOT` t
 
 Android builds use `ANDROID_HOME` or `ANDROID_SDK_ROOT`, with defaults of `~/Android/Sdk` on Linux and `~/Library/Android/sdk` on macOS. Set `ANDROID_NDK_HOME` or `ANDROID_NDK_ROOT` for a standalone NDK. The default SDK components are NDK 28.2.13676358, build tools 36.0.0 and platform 35. Override those with `VELO_NDK_VERSION`, `VELO_BUILD_TOOLS` and `VELO_ANDROID_API`. The native target remains arm64 API 29.
 
+The standard Android target uses `~/.android/debug.keystore`. If it is missing, the build generates a temporary debug key with the JDK’s `keytool`, verifies the APK and deletes the temporary key. Keep a persistent debug keystore to install updates over previous builds. Use your own release signing process for distribution.
+
 ## 3. Lifecycle & Input Hooks
 
 | Hook Signature | Triggered When |
