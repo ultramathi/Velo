@@ -16,11 +16,11 @@ state {
 on init {
     arr[0] = 11
     arr[3] = 77
-    // Out-of-bounds read/write safely clamped to [0, 3]
-    arr[-5] = 42
-    arr[999] = 88
-    let r_lo = arr[-10]
-    let r_hi = arr[500]
+    // Explicitly clamp before indexing to [0, 3]
+    arr[clamp(-5, 0, 3)] = 42
+    arr[clamp(999, 0, 3)] = 88
+    let r_lo = arr[clamp(-10, 0, 3)]
+    let r_hi = arr[clamp(500, 0, 3)]
     // Malicious printf specifiers and custom format specs safely neutralized
     let s1 = fmt("100% %n %s {:.\"} {}", 7)
     // Blocked file:// URL scheme in http_get

@@ -1,3 +1,6 @@
+#if defined(__linux__) && !defined(_DEFAULT_SOURCE)
+#define _DEFAULT_SOURCE 1
+#endif
 /*
  * veloc.c — Zero-Dependency Single-Binary Compiler & Build CLI for Velo (.velo)
  * Compiles `.velo` source -> C11 AST header (`velo_app_gen.h`) -> Native Metal (iOS) / Vulkan 1.1 (Android)
@@ -16,6 +19,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "velo_android.h"
 
 #define MAX_TOKS 4096
 #define MAX_MESHES 16
@@ -888,11 +892,8 @@ static int run_sh(const char *cmd) {
     return code;
 }
 
-static void emit_spirv_header(const char *root_dir) {
+static void emit_spirv_header(const char *root_dir, const char *glslc) {
     char cmd[2048];
-    const char *home = getenv("HOME");
-    char glslc[512];
-    snprintf(glslc, sizeof(glslc), "%s/Library/Android/sdk/ndk/28.2.13676358/shader-tools/darwin-x86_64/glslc", home ? home : "");
     const char *names[5] = { "shadow.vert", "pbr.vert", "pbr.frag", "pbr_notex.vert", "pbr_notex.frag" };
     const char *vars[5]  = { "VELO_SPV_SHADOW_VERT", "VELO_SPV_PBR_VERT", "VELO_SPV_PBR_FRAG", "VELO_SPV_PBR_NOTEX_VERT", "VELO_SPV_PBR_NOTEX_FRAG" };
 
@@ -938,13 +939,21 @@ static int cmd_build_ios(const char *root_dir, const VeloProgram *p) {
 
 static int cmd_build_android(const char *root_dir, const VeloProgram *p) {
     (void)p;
-    emit_spirv_header(root_dir);
     const char *home = getenv("HOME");
-    char bt[512], plat[512], clang[512], sysroot[512], res_zip[512];
-    snprintf(bt, sizeof(bt), "%s/Library/Android/sdk/build-tools/36.0.0", home);
-    snprintf(plat, sizeof(plat), "%s/Library/Android/sdk/platforms/android-35/android.jar", home);
-    snprintf(clang, sizeof(clang), "%s/Library/Android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android29-clang", home);
-    snprintf(sysroot, sizeof(sysroot), "%s/Library/Android/sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/sysroot", home);
+    VlAndroidPaths paths;
+    if (!vl_android_paths(&paths, home)) return 1;
+    const char *bt = paths.tools, *plat = paths.platform, *clang = paths.clang;
+    const char *sysroot = paths.sysroot;
+    // This compatibility driver still invokes a shell with double-quoted paths.
+    const char *args[] = {root_dir, home, bt, plat, clang, sysroot, paths.glslc};
+    for (size_t i = 0; i < sizeof(args)/sizeof(args[0]); ++i) {
+        if (strpbrk(args[i], "\"\\$`\n\r")) {
+            fprintf(stderr, "veloc: unsupported character in legacy Android path\n");
+            return 1;
+        }
+    }
+    emit_spirv_header(root_dir, paths.glslc);
+    char res_zip[512];
     snprintf(res_zip, sizeof(res_zip), "/tmp/velo_apk_stage");
 
     char cmd[4096];

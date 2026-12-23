@@ -756,9 +756,20 @@ bool vl_codegen_c(const VlProgram *prog, const char *out_h_path) {
     for (int i = 0; i < prog->mesh_count; i++) {
         fprintf(f, "#define VL_MESH_%s %d\n", prog->meshes[i].name, i);
     }
+    for (int i = 0; i < prog->mesh_count; ++i) {
+        const VlMeshDecl *m = &prog->meshes[i];
+        if (!m->vertices) continue;
+        fprintf(f, "static const float vl_vertices_%d[] = {\n", i);
+        for (size_t v = 0; v < m->vertex_count * 8; ++v)
+            fprintf(f, "%.9g,%s", m->vertices[v], v % 8 == 7 ? "\n" : "");
+        fprintf(f, "};\nstatic const uint32_t vl_indices_%d[] = {\n", i);
+        for (size_t j = 0; j < m->index_count; ++j)
+            fprintf(f, "%u,%s", m->indices[j], j % 24 == 23 ? "\n" : "");
+        fputs("};\n", f);
+    }
     fprintf(f, "static const VlMeshSpec VL_MESH_SPECS[%d] = {\n", prog->mesh_count > 0 ? prog->mesh_count : 1);
     if (prog->mesh_count == 0) {
-        fprintf(f, "    { \"_none\", VL_MESH_CUBE, \"\" }\n");
+        fprintf(f, "    { \"_none\", VL_MESH_CUBE, \"\", NULL, NULL, 0, 0 }\n");
     } else {
         for (int i = 0; i < prog->mesh_count; i++) {
             const VlMeshDecl *m = &prog->meshes[i];
@@ -774,6 +785,9 @@ bool vl_codegen_c(const VlProgram *prog, const char *out_h_path) {
             }
             fputs("    { ", f); emit_c_esc_str(f, m->name); fprintf(f, ", %s, ", kind);
             emit_c_esc_str(f, glb);
+            if (m->vertices)
+                fprintf(f, ", vl_vertices_%d, vl_indices_%d, %zu, %zu", i, i, m->vertex_count, m->index_count);
+            else fputs(", NULL, NULL, 0, 0", f);
             fprintf(f, " }%s\n", i + 1 < prog->mesh_count ? "," : "");
         }
     }

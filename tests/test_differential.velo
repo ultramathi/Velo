@@ -55,8 +55,8 @@ on init {
     let f10 = fib(10)
     let c1 = classify(60)
     let c2 = classify(20)
-    let clamp_lo = arr[-3]
-    let clamp_hi = arr[99]
+    let clamp_lo = arr[clamp(-3, 0, 3)]
+    let clamp_hi = arr[clamp(99, 0, 3)]
 
     let vsum = v3 + vec3(2.0, 1.0, 2.0)
     let vdiff = vsum - vec3(1.0, 1.0, 0.0)

@@ -9,7 +9,7 @@ app "Velo Levenshtein Benchmark" {
 
 state {
     words: [string; 64],
-    col: [int; 256],
+    col: [int; 512],
     peq: [int; 256],
     word_count: int = 16,
     scalar_ms: float = 0.0,
@@ -110,6 +110,17 @@ on init {
     words[14] = "supercalifragilistic"
     words[15] = "supercomputerized"
 
+    // Check all distinct inputs before measuring the three kernels.
+    mut verified = true
+    for i in 0..16 {
+        for j in 0..16 {
+            let expected = lev_scalar(words[i], words[j])
+            if lev_myers32(words[i], words[j]) != expected || str_levenshtein(words[i], words[j]) != expected {
+                verified = false
+            }
+        }
+    }
+
     mut c1 = 0
     mut c2 = 0
     mut c3 = 0
@@ -153,7 +164,7 @@ on init {
     myers64_ms = (t3 - t2) * 1000.0
 
     checksum = c1
-    parity_ok = (c1 == c2) && (c2 == c3)
+    parity_ok = verified && (c1 == 2384000) && (c1 == c2) && (c2 == c3)
     log_info(fmt("LEV_BENCH ops={} checksum={} parity={} scalar_ms={:.2f} myers32_ms={:.2f} myers64_ms={:.2f}",
                  reps * 256, checksum, parity_ok, scalar_ms, myers32_ms, myers64_ms))
 }

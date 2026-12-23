@@ -1,3 +1,6 @@
+#if defined(__linux__) && !defined(_DEFAULT_SOURCE)
+#define _DEFAULT_SOURCE 1
+#endif
 /*
  * vl_core.h — Velo 1.0 Universal Zero-Dependency C11 Runtime Core
  * Shared by headless runner, macOS Metal, iOS Metal, and Android Vulkan backends.
@@ -31,7 +34,8 @@ typedef struct { float x, y, z; } vl_vec3;
 typedef struct { float x, y, z, w; } vl_vec4;
 typedef vl_vec4 vl_color;
 typedef struct { float c[4][4]; } vl_mat4;
-typedef struct { char s[256]; } vl_str;
+#define VL_STR_CAP 512
+typedef struct { char s[VL_STR_CAP]; } vl_str;
 
 /* ---------------- Vector & Color Helpers ---------------- */
 static inline vl_vec2 vl_vec2_make(float x, float y) { return (vl_vec2){x, y}; }
@@ -125,7 +129,8 @@ static inline int vl_idx(int i, int n) {
 #else
     if ((unsigned)i < (unsigned)n) return i;
 #endif
-    return i < 0 ? 0 : (n > 0 ? n - 1 : 0);
+    fprintf(stderr, "Velo: array index %d out of bounds for length %d\n", i, n);
+    exit(EXIT_FAILURE);
 }
 static inline bool vl_starts_ci(const char *s, const char *pfx) {
     for (size_t i = 0; pfx[i]; i++) {
@@ -149,10 +154,17 @@ static inline int vl_to_int(float x) { return (int)x; }
 static inline float vl_to_float(int x) { return (float)x; }
 
 /* ---------------- String Helpers ---------------- */
+// String values are copied into state and UI nodes. Never return a partial UTF-8 sequence.
+static inline vl_str vl_string_overflow(void) {
+    fprintf(stderr, "Velo: string exceeds %d UTF-8 bytes\n", VL_STR_CAP - 1);
+    return (vl_str){0};
+}
 static inline vl_str vl_str_from(const char *s) {
     vl_str out = {0};
     if (!s) return out;
-    snprintf(out.s, sizeof(out.s), "%s", s);
+    size_t len = strlen(s);
+    if (len >= sizeof(out.s)) return vl_string_overflow();
+    memcpy(out.s, s, len + 1);
     return out;
 }
 static inline bool vl_str_eq(vl_str a, vl_str b) { return strcmp(a.s, b.s) == 0; }
@@ -182,21 +194,14 @@ static inline int vl_str_levenshtein_p(const vl_str *sa, const vl_str *sb) {
     }
     if (m == 0) return n;
     if (m <= 64) {
-        uint8_t cmin = 255, cmax = 0;
-        for (int i = 0; i < m; i++) {
-            uint8_t c = p[i];
-            if (c < cmin) cmin = c;
-            if (c > cmax) cmax = c;
-        }
-        uint64_t peq[256];
-        memset(&peq[cmin], 0, (size_t)(cmax - cmin + 1) * sizeof(uint64_t));
+        uint64_t peq[256] = {0};
         for (int i = 0; i < m; i++) peq[p[i]] |= (1ULL << i);
         uint64_t mask = 1ULL << (m - 1);
         uint64_t vp = ~0ULL, vn = 0ULL;
         int score = m;
         for (int j = 0; j < n; j++) {
             uint8_t c = t[j];
-            uint64_t eq = (c >= cmin && c <= cmax) ? peq[c] : 0ULL;
+            uint64_t eq = peq[c];
             uint64_t xv = eq | vn;
             uint64_t xh = (((eq & vp) + vp) ^ vp) | eq;
             uint64_t ph = vn | ~(xh | vp);
@@ -210,8 +215,8 @@ static inline int vl_str_levenshtein_p(const vl_str *sa, const vl_str *sb) {
         }
         return score;
     }
-    /* Scalar Hirschberg-style single-row DP for longer strings (65..255 bytes) */
-    int row[256];
+    /* Scalar Hirschberg-style single-row DP for longer strings (65 bytes and up) */
+    int row[VL_STR_CAP];
     for (int i = 0; i <= m; i++) row[i] = i;
     for (int j = 1; j <= n; j++) {
         uint8_t tc = t[j - 1];
@@ -229,7 +234,10 @@ static inline int vl_str_levenshtein_p(const vl_str *sa, const vl_str *sb) {
 static inline int vl_str_levenshtein(vl_str a, vl_str b) { return vl_str_levenshtein_p(&a, &b); }
 static inline vl_str vl_str_concat(vl_str a, vl_str b) {
     vl_str out = {0};
-    snprintf(out.s, sizeof(out.s), "%s%s", a.s, b.s);
+    size_t la = strlen(a.s), lb = strlen(b.s);
+    if (la + lb >= sizeof(out.s)) return vl_string_overflow();
+    memcpy(out.s, a.s, la);
+    memcpy(out.s + la, b.s, lb + 1);
     return out;
 }
 #ifdef __GNUC__
@@ -239,8 +247,9 @@ static inline vl_str vl_str_fmt(const char *fmt, ...) {
     vl_str out = {0};
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(out.s, sizeof(out.s), fmt, ap);
+    int len = vsnprintf(out.s, sizeof(out.s), fmt, ap);
     va_end(ap);
+    if (len < 0 || (size_t)len >= sizeof(out.s)) return vl_string_overflow();
     return out;
 }
 
@@ -291,6 +300,9 @@ typedef struct {
     const char *name;
     VlMeshSourceKind kind;
     const char *glb_path;
+    const float *vertices;
+    const uint32_t *indices;
+    uint32_t vertex_count, index_count;
 } VlMeshSpec;
 
 typedef struct {
@@ -623,7 +635,7 @@ static inline VlUiNode *vl_ui_leaf(VlUiCtx *ui, VlUiKind kind) {
 
 typedef struct {
     bool used;
-    char key[64];
+    char key[VL_STR_CAP];
     bool is_int;
     int ival;
     vl_str sval;

@@ -91,7 +91,7 @@ static void emit_js_expr(FILE *f, const VlProgram *prog, const VlExpr *e) {
         case EX_INT: fprintf(f, "%lld", (long long)e->u.i_val); return;
         case EX_FLOAT: fprintf(f, "%.7g", e->u.f_val); return;
         case EX_BOOL: fputs(e->u.b_val ? "true" : "false", f); return;
-        case EX_STRING: emit_js_esc_str(f, e->u.s_val); return;
+        case EX_STRING: fputs("_vl_string(", f); emit_js_esc_str(f, e->u.s_val); fputc(')', f); return;
         case EX_COLOR: fprintf(f, "_vl_hex(0x%08X)", e->u.color_rgba); return;
         case EX_IDENT:
             if (e->u.ident.resolved_kind == 0) fprintf(f, "v_%s", e->u.ident.name);
@@ -113,6 +113,14 @@ static void emit_js_expr(FILE *f, const VlProgram *prog, const VlExpr *e) {
             const VlType *lt = &e->u.binary.lhs->type;
             const VlType *rt = &e->u.binary.rhs->type;
             VlTokKind op = e->u.binary.op;
+            if (op == TK_PLUS && lt->kind == TY_STRING) {
+                fputs("vl_str_concat(", f);
+                emit_js_expr(f, prog, e->u.binary.lhs);
+                fputc(',', f);
+                emit_js_expr(f, prog, e->u.binary.rhs);
+                fputc(')', f);
+                return;
+            }
             bool lvec = (lt->kind == TY_VEC2 || lt->kind == TY_VEC3 || lt->kind == TY_VEC4 || lt->kind == TY_COLOR);
             bool rvec = (rt->kind == TY_VEC2 || rt->kind == TY_VEC3 || rt->kind == TY_VEC4 || rt->kind == TY_COLOR);
             if (lvec || rvec) {
@@ -456,21 +464,24 @@ bool vl_codegen_js(const VlProgram *prog, const char *out_html_path) {
           "const vl_rand_int = (a,b) => b<=a ? a : a + Math.floor(vl_rand()*(b-a+1));\n"
           "const vl_aabb_overlap = (ap,ah,bp,bh) => Math.abs(ap.x-bp.x)<=(ah.x+bh.x) && Math.abs(ap.y-bp.y)<=(ah.y+bh.y) && Math.abs(ap.z-bp.z)<=(ah.z+bh.z);\n"
           "const vl_sphere_overlap = (a,ra,b,rb) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z) <= (ra+rb);\n"
-          "const _vl_fmt = (pat, ...args) => { let i = 0; return pat.replace(/\\{([^}]*)\\}/g, (_, spec) => { const v = args[i++]; if (typeof v === 'number' && spec && spec.startsWith(':.') && spec.endsWith('f')) return v.toFixed(parseInt(spec.slice(2,-1),10)||0); if (v && typeof v === 'object') return `(${(v.x||0).toFixed(2)},${(v.y||0).toFixed(2)}${v.z!=null?','+v.z.toFixed(2):''})`; return String(v); }); };\n"
-          "const vl_str_len = (s) => String(s).length, vl_str_eq = (a,b) => a===b, vl_str_concat = (a,b) => String(a)+String(b);\n"
-          "const vl_str_byte = (s,i) => { const t=String(s), k=i|0; return (k>=0 && k<t.length) ? t.charCodeAt(k) : 0; };\n"
-          "const vl_str_levenshtein = (a,b) => { const s=String(a), t=String(b); const m=s.length, n=t.length; if(!m) return n; if(!n) return m; const row=new Int32Array(n+1); for(let j=0;j<=n;j++) row[j]=j; for(let i=1;i<=m;i++){ let prev=row[0]; row[0]=i; const ci=s.charCodeAt(i-1); for(let j=1;j<=n;j++){ const cur=row[j]; row[j]=ci===t.charCodeAt(j-1)?prev:(Math.min(prev,cur,row[j-1])+1); prev=cur; } } return row[n]; };\n"
+          "const _vl_encoder = new TextEncoder();\n"
+          "const _vl_bytes = s => _vl_encoder.encode(String(s));\n"
+          "const _vl_string = s => { if (_vl_bytes(s).length < 512) return s; console.error('Velo: string exceeds 511 UTF-8 bytes'); return ''; };\n"
+          "const _vl_fmt = (pat, ...args) => { let i = 0; return _vl_string(pat.replace(/\\{([^}]*)\\}/g, (_, spec) => { const v = args[i++]; if (typeof v === 'number' && spec && spec.startsWith(':.') && spec.endsWith('f')) return v.toFixed(parseInt(spec.slice(2,-1),10)||0); if (v && typeof v === 'object') return `(${(v.x||0).toFixed(2)},${(v.y||0).toFixed(2)}${v.z!=null?','+v.z.toFixed(2):''})`; return String(v); })); };\n"
+          "const vl_str_len = (s) => _vl_bytes(s).length, vl_str_eq = (a,b) => a===b, vl_str_concat = (a,b) => _vl_string(String(a)+String(b));\n"
+          "const vl_str_byte = (s,i) => { return _vl_bytes(s)[i] ?? 0; };\n"
+          "const vl_str_levenshtein = (a,b) => { const s=_vl_bytes(a), t=_vl_bytes(b); const m=s.length, n=t.length; if(!m) return n; if(!n) return m; const row=new Int32Array(n+1); for(let j=0;j<=n;j++) row[j]=j; for(let i=1;i<=m;i++){ let prev=row[0]; row[0]=i; const ci=s[i-1]; for(let j=1;j<=n;j++){ const cur=row[j]; row[j]=ci===t[j-1]?prev:(Math.min(prev,cur,row[j-1])+1); prev=cur; } } return row[n]; };\n"
           "const _vl_kv = typeof localStorage !== 'undefined' ? localStorage : null;\n"
           "const vl_store_set_str = (k,v) => { if (_vl_kv) _vl_kv.setItem('vl_'+k, String(v)); };\n"
-          "const vl_store_get_str = (k,d) => { if (!_vl_kv) return d; const v = _vl_kv.getItem('vl_'+k); return v === null ? d : v; };\n"
+          "const vl_store_get_str = (k,d) => { if (!_vl_kv) return d; const v = _vl_kv.getItem('vl_'+k); return v === null ? d : _vl_string(v); };\n"
           "const vl_store_set_int = (k,v) => vl_store_set_str(k, String(Math.trunc(v)));\n"
           "const vl_store_get_int = (k,d) => { const v = vl_store_get_str(k, ''); return v === '' ? d : (parseInt(v,10)||0); };\n"
           "let _vl_actx = null;\n"
           "const vl_audio_beep = (freq, dur) => { if (typeof window === 'undefined') return; try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; if (!_vl_actx) _vl_actx = new AC(); const o = _vl_actx.createOscillator(), g = _vl_actx.createGain(); o.frequency.value = freq; g.gain.setValueAtTime(0.08, _vl_actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, _vl_actx.currentTime + dur); o.connect(g); g.connect(_vl_actx.destination); o.start(); o.stop(_vl_actx.currentTime + dur); } catch(e){} };\n"
           "const vl_audio_sfx = (n) => vl_audio_beep(n==='hit'?340:(n==='win'?660:220), 0.08);\n"
           "let _vl_http_seq = 1;\n"
-          "const _vl_idx = (i, n) => { const k = i | 0; return k < 0 ? 0 : (k >= n ? (n - 1) : k); };\n"
-          "const vl_http_get = (url) => { const id = _vl_http_seq++; const u = String(url||''); if (!/^https?:\\/\\//i.test(u)) { Promise.resolve().then(()=>vl_app_on_http(id,0,'blocked_scheme')); return id; } if (typeof fetch !== 'undefined') fetch(u).then(r=>r.text().then(b=>vl_app_on_http(id,r.status,b.slice(0,4096)))).catch(()=>vl_app_on_http(id,0,'')); return id; };\n"
+          "const _vl_idx = (i, n) => { if (!Number.isInteger(i) || i < 0 || i >= n) throw new RangeError('Velo: array index '+i+' out of bounds for length '+n); return i; };\n"
+          "const vl_http_get = (url) => { const id = _vl_http_seq++; const u = String(url||''); if (!/^https?:\\/\\//i.test(u)) { Promise.resolve().then(()=>vl_app_on_http(id,0,'blocked_scheme')); return id; } if (typeof fetch !== 'undefined') fetch(u).then(r=>r.text().then(b=>vl_app_on_http(id,r.status,_vl_string(b)))).catch(()=>vl_app_on_http(id,0,'')); return id; };\n"
           "const _vl_t0 = performance.now()/1000;\n"
           "const vl_time_now = () => performance.now()/1000 - _vl_t0;\n"
           "const vl_screen_width = () => typeof window !== 'undefined' ? window.innerWidth : 1280;\n"
@@ -516,7 +527,17 @@ bool vl_codegen_js(const VlProgram *prog, const char *out_html_path) {
     fputs("const VL_MESH_KINDS = [", f);
     for (int i = 0; i < prog->mesh_count; i++) {
         if (i > 0) fputs(",", f);
-        emit_js_esc_str(f, strcmp(prog->meshes[i].kind, "primitive") == 0 ? prog->meshes[i].arg : "cube");
+        const VlMeshDecl *m = &prog->meshes[i];
+        if (!m->vertices) {
+            emit_js_esc_str(f, m->arg);
+            continue;
+        }
+        fputs("{v:new Float32Array([", f);
+        for (size_t v = 0; v < m->vertex_count; ++v)
+            for (size_t k = 0; k < 6; ++k) fprintf(f, "%.9g,", m->vertices[8*v+k]);
+        fputs("]),i:new Uint32Array([", f);
+        for (size_t j = 0; j < m->index_count; ++j) fprintf(f, "%u,", m->indices[j]);
+        fputs("])}", f);
     }
     fputs("];\n", f);
     fputs("const g_st = {};\nfunction vl_app_reset_state() {\n", f);
@@ -741,11 +762,11 @@ bool vl_codegen_js(const VlProgram *prog, const char *out_html_path) {
         "    const meshes=[];\n"
         "    const kinds = VL_MESH_KINDS.length ? VL_MESH_KINDS : ['cube'];\n"
         "    for (const k of kinds) {\n"
-        "      const g=_mkGeom(k), vao=_gl.createVertexArray(); _gl.bindVertexArray(vao);\n"
+        "      const g=typeof k==='string'?_mkGeom(k):k, vao=_gl.createVertexArray(); _gl.bindVertexArray(vao);\n"
         "      const vb=_gl.createBuffer(); _gl.bindBuffer(_gl.ARRAY_BUFFER,vb); _gl.bufferData(_gl.ARRAY_BUFFER,g.v,_gl.STATIC_DRAW);\n"
         "      const ib=_gl.createBuffer(); _gl.bindBuffer(_gl.ELEMENT_ARRAY_BUFFER,ib); _gl.bufferData(_gl.ELEMENT_ARRAY_BUFFER,g.i,_gl.STATIC_DRAW);\n"
         "      _gl.enableVertexAttribArray(0); _gl.vertexAttribPointer(0,3,_gl.FLOAT,false,24,0); _gl.enableVertexAttribArray(1); _gl.vertexAttribPointer(1,3,_gl.FLOAT,false,24,12);\n"
-        "      meshes.push({vao, icnt: g.i.length});\n"
+        "      meshes.push({vao, icnt: g.i.length, type:g.i.BYTES_PER_ELEMENT===4?_gl.UNSIGNED_INT:_gl.UNSIGNED_SHORT});\n"
         "    }\n"
         "    _gl.enable(_gl.DEPTH_TEST);\n"
         "    function pass(u,vp) {\n"
@@ -760,7 +781,7 @@ bool vl_codegen_js(const VlProgram *prog, const char *out_html_path) {
         "        _gl.bindVertexArray(mv.vao);\n"
         "        _gl.uniformMatrix4fv(u.model,false,models,start*16,count*16);\n"
         "        if (u.tint) _gl.uniform4fv(u.tint,tints,start*4,count*4);\n"
-        "        _gl.drawElementsInstanced(_gl.TRIANGLES,mv.icnt,_gl.UNSIGNED_SHORT,0,count);\n"
+        "        _gl.drawElementsInstanced(_gl.TRIANGLES,mv.icnt,mv.type,0,count);\n"
         "        start=end;\n"
         "      }\n"
         "    }\n"
@@ -812,7 +833,7 @@ bool vl_codegen_js(const VlProgram *prog, const char *out_html_path) {
         "      let el;\n"
         "      if (nd.kind===8){ el=document.createElement('button'); el.className='vl-btn'; el.textContent=nd.text; if(nd.onClick)el.onclick=nd.onClick; }\n"
         "      else if (nd.kind===7){ el=document.createElement('div'); el.textContent=nd.text; el.style.fontSize=nd.size+'px'; if(nd.bold)el.style.fontWeight='700'; }\n"
-        "      else if (nd.kind===9){ el=document.createElement('input'); el.className='vl-inp'; el.value=nd.value||''; el.placeholder=nd.placeholder||''; el.oninput=()=>{ if(nd.onBind)nd.onBind(el.value); }; }\n"
+        "      else if (nd.kind===9){ el=document.createElement('input'); el.className='vl-inp'; el.value=nd.value||''; el.placeholder=nd.placeholder||''; el.oninput=()=>{ if(nd.onBind)nd.onBind(_vl_string(el.value)); }; }\n"
         "      else if (nd.kind===10){ el=document.createElement('div'); el.className='vl-tog'+(nd.value?' on':''); el.onclick=()=>{ if(nd.onBind)nd.onBind(!nd.value); }; }\n"
         "      else if (nd.kind===11){ el=document.createElement('input'); el.type='range'; el.min=nd.min; el.max=nd.max; el.step=(nd.max-nd.min)/100||0.01; el.value=nd.value; el.oninput=()=>{ if(nd.onBind)nd.onBind(parseFloat(el.value)); }; }\n"
         "      else if (nd.kind===12){ el=document.createElement('div'); el.className='vl-prog'; const bar=document.createElement('div'); bar.style.width=Math.max(0,Math.min(100,(nd.value/(nd.max||1))*100))+'%'; if(nd.color)bar.style.background=_vl_rgba_css(nd.color); el.appendChild(bar); }\n"

@@ -874,7 +874,7 @@ static int vl_map_mac_keycode(NSEvent *ev) {
     NSPasteboard *pb = [sender draggingPasteboard];
     NSURL *url = [NSURL URLFromPasteboard:pb];
     if (url && url.path && url.path.UTF8String) {
-        snprintf(g_vl_mac_drop_path.s, sizeof(g_vl_mac_drop_path.s), "%s", url.path.UTF8String);
+        g_vl_mac_drop_path = vl_str_from(url.path.UTF8String);
         [self setNeedsDisplay:YES];
         return YES;
     }

@@ -667,9 +667,12 @@ static void velo_emit_cluster_chunk(const VeloPosVertex *pverts, uint32_t vbase,
         float maxx = -1e30f, maxy = -1e30f, maxz = -1e30f;
         for (uint32_t k = 0; k < count; k++) {
             const VeloTmpTri *tr = &tris[start + k];
-            if (tr->cx < minx) minx = tr->cx; if (tr->cx > maxx) maxx = tr->cx;
-            if (tr->cy < miny) miny = tr->cy; if (tr->cy > maxy) maxy = tr->cy;
-            if (tr->cz < minz) minz = tr->cz; if (tr->cz > maxz) maxz = tr->cz;
+            if (tr->cx < minx) minx = tr->cx;
+            if (tr->cx > maxx) maxx = tr->cx;
+            if (tr->cy < miny) miny = tr->cy;
+            if (tr->cy > maxy) maxy = tr->cy;
+            if (tr->cz < minz) minz = tr->cz;
+            if (tr->cz > maxz) maxz = tr->cz;
         }
         float sx = maxx - minx, sy = maxy - miny, sz = maxz - minz;
         int axis = (sx >= sy && sx >= sz) ? 0 : ((sy >= sz) ? 1 : 2);
